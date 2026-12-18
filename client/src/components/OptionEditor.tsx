@@ -19,7 +19,7 @@ import {
   isSpecialTaskLocked,
 } from '@/utils/lockedSecrets';
 import { useAppStore } from '@/stores/appStore';
-import { isControllerAllowed, isResourceAllowed } from '@/stores/helpers';
+import { createDefaultOptionValue, isControllerAllowed, isResourceAllowed } from '@/stores/helpers';
 import { useShallow } from 'zustand/react/shallow';
 import { loadIconAsDataUrl, resolveI18nText, useResolvedContent } from '@/services/contentResolver';
 import type { OptionValue, CaseItem, InputItem, OptionDefinition } from '@/types/interface';
@@ -603,7 +603,11 @@ export function OptionEditor({
   if (!optionDef) return null;
 
   // 全局作用域下顶层值取自 globalOptionValues；否则用传入的 value
-  const effectiveValue = globalScope ? (value ?? globalOptionValues[optionKey]) : value;
+  const storedValue = globalScope ? (value ?? globalOptionValues[optionKey]) : value;
+  // 首次启动可能还没有全局配置，开关和嵌套选项均应按清单默认值显示。
+  const effectiveValue = storedValue ?? (globalScope && optionDef.type === 'switch'
+    ? createDefaultOptionValue(optionDef)
+    : undefined);
   // 统一提交入口：全局作用域写 globalOptionValues，否则写任务实例
   const commitOptionValue = (next: OptionValue) => {
     if (globalScope) {

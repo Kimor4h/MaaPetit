@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { OptionEditor } from '@/components/OptionEditor';
 import runtime from '../../options/Runtime.json';
 import { createDefaultOptionValue } from '@/stores/helpers';
 import { normalizeExplorationSettings } from '@/types/exploration';
@@ -12,4 +15,24 @@ it('enables UID masking in runtime settings independently of resident assist', (
   });
   const oldProfile = { AssistDialogue: false, AssistUidMask: true };
   expect(normalizeExplorationSettings(oldProfile)).not.toHaveProperty('AssistUidMask');
+});
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('@/i18n', () => ({ default: { t: (key: string) => key }, getInterfaceLangKey: () => 'zh_cn' }));
+vi.mock('@/services/hostClient', () => ({ command: vi.fn() }));
+const settings = vi.hoisted(() => ({ globalOptionValues: {} }));
+vi.mock('@/stores/appStore', () => ({
+  useAppStore: (select: (state: unknown) => unknown) => select({
+    projectInterface: { ...runtime, controller: [], resource: [] },
+    instances: [],
+    interfaceTranslations: {},
+resolveI18nText: (text: string) => text,
+    ...settings,
+  }),
+}));
+
+it.each([undefined, false, true])('shows the UID switch with saved value %s', (saved) => {
+  settings.globalOptionValues = saved === undefined ? {} : { TaskUidMask: { type: 'switch', value: saved } };
+  const html = renderToStaticMarkup(createElement(OptionEditor, { optionKey: 'TaskUidMask', globalScope: true }));
+  expect(html).toContain(`aria-checked="${saved ?? true}"`);
 });
