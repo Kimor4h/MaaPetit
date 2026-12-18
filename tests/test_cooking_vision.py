@@ -731,46 +731,28 @@ class TestCookingVision(unittest.TestCase):
                 self.assertEqual(rt.keys, [])
                 self.assertTrue(any("清理背包" in msg for msg in rt.logs))
 
-    def test_unlimited_cooking_stops_after_two_missing_rewards(self) -> None:
+    def test_unlimited_cooking_continues_after_consecutive_missing_rewards(self) -> None:
         normal = tuple(int(c) for c in SLOT_SWATCH_NORMAL_BGR)
         menu = self._make_main_screen([normal, normal])
-        skip = self._make_skip_screen()
-        reward = self._make_reward_screen()
         end = self._make_main_screen([], enabled=False, button_variant="insufficient")
-        # One confirmed batch, then two animations returning to an unchanged menu.
-        # Extra frames expose a third click without letting a regression loop forever.
-        frames = [menu] * 3 + [skip, reward] + ([menu] * 3 + [skip]) * 2 + [menu] * 4 + [end]
-        rt = _FakeAutoCookRuntime(frames)
+        batch = [menu] * 3 + [self._make_skip_screen()]
+        rt = _FakeAutoCookRuntime(batch * 3 + [self._make_reward_screen(), end, end])
         result = run_auto_cook_loop(rt, self.vision, max_rounds=0, auto_max_batch=False)
-        self.assertEqual((result.rounds, result.stop_reason), (1, "reward_unconfirmed"))
+        self.assertEqual((result.rounds, result.stop_reason), (3, "ingredients_exhausted"))
         self.assertEqual(sum(x > 1050 for x, _ in rt.clicks), 3)
-        self.assertFalse(any("已完成第 2 轮" in msg for msg in rt.logs))
 
-    def test_confirmed_reward_resets_unlimited_cooking_miss_streak(self) -> None:
+    def test_limited_cooking_counts_menu_returns_without_reward_banner(self) -> None:
         normal = tuple(int(c) for c in SLOT_SWATCH_NORMAL_BGR)
         menu = self._make_main_screen([normal, normal])
-        skip = self._make_skip_screen()
-        reward = self._make_reward_screen()
-        end = self._make_main_screen([], enabled=False, button_variant="insufficient")
-        # Two isolated misses with a confirmed reward between them must not trigger the guard.
-        batch = [menu] * 3 + [skip]
-        rt = _FakeAutoCookRuntime(batch + batch + [reward] + batch + batch + [reward, menu, end])
-        result = run_auto_cook_loop(rt, self.vision, max_rounds=0, auto_max_batch=False)
-        self.assertEqual((result.rounds, result.stop_reason), (2, "ingredients_exhausted"))
-        self.assertEqual(sum(x > 1050 for x, _ in rt.clicks), 4)
-
-    def test_missing_reward_never_retries_a_limited_run(self) -> None:
-        normal = tuple(int(c) for c in SLOT_SWATCH_NORMAL_BGR)
-        menu = self._make_main_screen([normal, normal])
-        end = self._make_main_screen([], enabled=False, button_variant="insufficient")
+        batch = [menu] * 3 + [self._make_skip_screen()]
         for limit in (1, 5):
             with self.subTest(limit=limit):
-                rt = _FakeAutoCookRuntime([menu] * 3 + [self._make_skip_screen()] + [menu] * 4 + [end])
+                rt = _FakeAutoCookRuntime(batch * limit + [menu])
                 result = run_auto_cook_loop(rt, self.vision, max_rounds=limit, auto_max_batch=False)
-                self.assertEqual((result.rounds, result.stop_reason), (0, "reward_unconfirmed"))
-                self.assertEqual(len(rt.clicks), 1)
+                self.assertEqual((result.rounds, result.stop_reason), (limit, "max_rounds_reached"))
+                self.assertEqual(len(rt.clicks), limit)
 
-    def test_unlimited_cooking_retry_keeps_quality_and_backpack_guards(self) -> None:
+    def test_missing_reward_keeps_quality_and_backpack_guards(self) -> None:
         normal = tuple(int(c) for c in SLOT_SWATCH_NORMAL_BGR)
         purple = tuple(int(c) for c in SLOT_SWATCH_PURPLE_BGR)
         menu = self._make_main_screen([normal, normal])
@@ -784,7 +766,7 @@ class TestCookingVision(unittest.TestCase):
                     [SimpleNamespace(text="背包已满，请先清理背包")] if frame is toast else []
                 ))
                 result = run_auto_cook_loop(rt, self.vision, max_rounds=0, auto_max_batch=False)
-                self.assertEqual((result.rounds, result.stop_reason), (0, reason))
+                self.assertEqual((result.rounds, result.stop_reason), (1, reason))
                 self.assertEqual(sum(x > 1050 for x, _ in rt.clicks), starts)
                 self.assertEqual(rt.keys, [27])
 

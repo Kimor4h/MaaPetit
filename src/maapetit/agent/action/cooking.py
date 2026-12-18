@@ -372,7 +372,6 @@ def run_auto_cook_loop(
     allow_hq_modal = tier in ("purple", "gold")
 
     rounds = 0
-    unconfirmed_rounds = 0
     hq_cancels = 0
     hq_confirms = 0
     esc_presses = 0
@@ -576,7 +575,6 @@ def run_auto_cook_loop(
         disabled_streak = 0
         disabled_since: float | None = None
         left_main_screen = False
-        reward_seen = False
         next_backpack_check = click_started
         # AutoCook already clicked `开始烹饪` on a verified cooking screen and is bounded
         # by `round_deadline`, so keep Stage 1/3 detection armed for the full round instead
@@ -647,7 +645,7 @@ def run_auto_cook_loop(
             # Read the short toast before sending Skip, not on every rapid stage-2 poll.
             returned = btn is not None and left_main_screen
             check_due = now >= next_backpack_check and now - click_started <= BACKPACK_WATCH_SEC
-            if not reward_seen and (returned or check_due):
+            if returned or check_due:
                 full = _backpack_full(runtime, frame)
                 if runtime.stopped:
                     break
@@ -659,25 +657,10 @@ def run_auto_cook_loop(
                     break
 
             if returned:
-                if reward_seen:
-                    unconfirmed_rounds = 0
-                    rounds += 1
-                    runtime.log(f"已完成第 {rounds} 轮烹饪。", detail=(rounds > 1 and rounds % 5 != 0))
-                else:
-                    # A missed reward may still have consumed ingredients. Never make an
-                    # extra batch for a fixed target. Unlimited runs tolerate one gap and
-                    # re-enter the normal menu, quantity and quality checks before retrying.
-                    unconfirmed_rounds += 1
-                    if max_rounds > 0 or unconfirmed_rounds >= 2:
-                        stop_reason = "reward_unconfirmed"
-                        missed = "本轮" if max_rounds > 0 else "连续两轮"
-                        runtime.log(
-                            f"{missed}未确认「获得物品」，为避免重复烹饪已停止（已确认 {rounds} 轮）。"
-                            "请检查背包是否已满或结算界面是否被遮挡。"
-                        )
-                        aborted = True
-                        break
-                    runtime.log("本轮未确认「获得物品」，不计入完成轮数。不限轮数模式将重新检查食材后再尝试一次。")
+                # Rapid clicks can dismiss the reward before a readable frame. Count
+                # the menu return unless the backpack toast stopped this round.
+                rounds += 1
+                runtime.log(f"已完成第 {rounds} 轮烹饪。", detail=(rounds > 1 and rounds % 5 != 0))
                 if settle_sec > 0:
                     runtime.sleep(settle_sec)
                 returned_to_menu = True
@@ -698,8 +681,6 @@ def run_auto_cook_loop(
                     allow_standalone_reward=True,
                     check_menu_guards=False,
                 )
-                if decision.kind in ("reward", "reward_fade"):
-                    reward_seen = True
                 if decision.action == "esc":
                     if now >= next_esc_at:
                         if decision.kind == "stage2" and round_screenshot.try_capture(runtime, frame, vision):
