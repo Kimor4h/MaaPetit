@@ -8,7 +8,7 @@
 2. Expand the task options to set the ingredient quality, batch size, and round limit.
    - **Ingredient Quality Range**: `White Only (Normal)`, `Blue & Below (Default)`, `Purple & Below`, or `Gold & Below`
    - **Auto-Max Batch Quantity per Round (5x)** is on by default. Turn it off to use the quantity shown in the game at the start of each round.
-   - **Max Cooking Rounds**: `Unlimited (stop when out of mats or quality exceeds limit)` (default), or `5`, `10`, `20`, `50` rounds
+   - **Max Cooking Rounds**: `Unlimited (stop when out of mats or quality exceeds limit)` (default), `5`, `10`, `20`, `50`, or `Custom`. Choose `Custom` to enter 1–999 rounds. Each batch counts as one round, regardless of portion count.
 3. Inside *Petit Planet*, interact with a stove to open the cooking screen and click the recipe you want to make.
 4. Check **Auto-Cooking** in MaaPetit and click **Start Tasks** (default hotkey `F10`).
 

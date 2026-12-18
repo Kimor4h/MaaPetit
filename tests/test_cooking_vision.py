@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -1051,6 +1052,26 @@ class TestCookingVision(unittest.TestCase):
         self.assertNotIn("安全", zh_i18n["task.auto_cook.label"])
         self.assertEqual(en_i18n["task.auto_cook.label"], "Auto-Cooking")
         self.assertNotIn("Safe", en_i18n["task.auto_cook.label"])
+
+    def test_custom_cooking_rounds_only_override_the_custom_case(self) -> None:
+        options = json.loads((ROOT / "tasks/Cooking.json").read_text(encoding="utf-8"))["option"]
+        rounds = options["AutoCook_MaxRounds"]
+        self.assertEqual(rounds["default_case"], "unlimited")
+        cases = {case["name"]: case for case in rounds["cases"]}
+        for name, count in (("unlimited", 0), ("5", 5), ("10", 10), ("20", 20), ("50", 50)):
+            self.assertNotIn("AutoCook_CustomRounds", cases[name].get("option", []))
+            node = cases[name]["pipeline_override"]["MaaPetit_AutoCook"]
+            self.assertEqual(node["custom_action_param"]["max_rounds"], count)
+        self.assertEqual(cases["custom"]["option"], ["AutoCook_CustomRounds"])
+        custom = options["AutoCook_CustomRounds"]
+        field, = custom["inputs"]
+        self.assertEqual(field["pipeline_type"], "int")
+        params = custom["pipeline_override"]["MaaPetit_AutoCook"]["custom_action_param"]
+        self.assertEqual(params, {"max_rounds": "{" + field["name"] + "}"})
+        for value in (field["default"], "1", "7", "123", "999"):
+            self.assertIsNotNone(re.fullmatch(field["verify"], value))
+        for value in ("", "0", "-1", "1.5", "1000", "abc"):
+            self.assertIsNone(re.fullmatch(field["verify"], value))
 
     def test_auto_cook_action_parses_custom_action_param_from_argv(self) -> None:
         from types import SimpleNamespace
