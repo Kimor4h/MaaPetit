@@ -1,5 +1,7 @@
 # Auto Tree Chopping
 
+**Auto Pickup** is on by default for the white-line route (including sideways walking), the low-angle backward route and the blind route. Turn it off to skip individual pickups, then use Planet Construction to collect the drops in bulk. Map selection always picks up wood and verifies receipts, so this switch is hidden on that route.
+
 ## Map selection (experimental)
 
 Use this route for mature trees at uneven intervals on level ground without guide tiles. The task visits only the trees you select. Existing white-line and blind routes retain their settings.

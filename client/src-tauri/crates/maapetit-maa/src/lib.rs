@@ -1,5 +1,7 @@
 //! MaaFramework runtime, agents, callbacks and task lifecycle.
 
+mod submitted;
+pub use submitted::{BuiltinTask, SubmittedJobs};
 mod agent;
 mod no_catch;
 pub use no_catch::{FishingScene, NoCatch};
@@ -15,7 +17,9 @@ pub use screenshot_service::{screenshot_subscribe, screenshot_unsubscribe};
 pub use commands::discovery::{AdbDevice, GamescopeInstance, Win32Window};
 pub use commands::library_diagnostics::FailureNotice;
 pub use commands::library_path::maa_library_filename;
-pub use commands::maa_agent::{resolve_agent_exec_path, stop_agent};
+#[cfg(windows)]
+pub use commands::maa_agent::child_process_job;
+pub use commands::maa_agent::{resolve_agent_exec_path, stop_agent, terminate_agent_processes};
 pub use commands::maa_core::{
     check_version, connect_controller, create_instance, destroy_instance, destroy_resource,
     get_cached_image, get_connection_status, get_resource_hash, get_task_status, get_version, init,
@@ -25,8 +29,9 @@ pub use commands::maa_core::{
 };
 pub use commands::maa_library::{check_vcredist_missing, configure_logging};
 pub use commands::run::{
-    end_update_install, is_update_installing, reset_flick_calibration, try_begin_update_install,
-    verify_update_restart, AdmissionError, Reservation, TaskGroup,
+    end_update_install, is_update_installing, reset_cast_aim_calibration,
+    reset_flick_calibration, try_begin_update_install, verify_update_restart, AdmissionError,
+    Reservation, TaskGroup,
 };
 pub use commands::state::{acquire_window_hold, release_window_hold};
 pub use commands::state::{

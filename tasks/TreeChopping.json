@@ -12,6 +12,7 @@
           "option": [
             "TreeChopping_LineWalk",
             "TreeChopping_ChopHold",
+            "TreeChopping_AutoPickup",
             "TreeChopping_AutoEat"
           ],
           "pipeline_override": {
@@ -28,6 +29,7 @@
           "option": [
             "TreeChopping_LowAnglePitchUp",
             "TreeChopping_ChopHold",
+            "TreeChopping_AutoPickup",
             "TreeChopping_AutoEat"
           ],
           "pipeline_override": {
@@ -47,6 +49,7 @@
             "TreeChopping_BlindTiming",
             "TreeChopping_BlindWait",
             "TreeChopping_BlindChopHold",
+            "TreeChopping_AutoPickup",
             "TreeChopping_AutoEat"
           ],
           "pipeline_override": {
@@ -195,6 +198,36 @@
           }
         }
       }
+    },
+    "TreeChopping_AutoPickup": {
+      "type": "switch",
+      "label": "$option.TreeChopping_AutoPickup.label",
+      "description": "$option.TreeChopping_AutoPickup.description",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "$option.common.on",
+          "pipeline_override": {
+            "MaaPetit_TreeChopping": {
+              "custom_action_param": {
+                "auto_pickup": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "$option.common.off",
+          "pipeline_override": {
+            "MaaPetit_TreeChopping": {
+              "custom_action_param": {
+                "auto_pickup": false
+              }
+            }
+          }
+        }
+      ]
     },
     "TreeChopping_AutoEat": {
       "type": "switch",

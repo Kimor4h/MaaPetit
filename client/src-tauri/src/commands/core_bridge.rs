@@ -100,7 +100,9 @@ pub async fn get_account_state() -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn read_album_sync(session: String) -> Result<Option<Value>, String> {
-    maapetit_account::read_album_sync(session).await
+    maapetit_account::read_album_sync(session)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -151,6 +153,15 @@ pub fn reset_flick_calibration(
     confirmed: bool,
 ) -> Result<usize, String> {
     maapetit_maa::reset_flick_calibration(&state, &mode, confirmed)
+}
+
+#[tauri::command]
+pub fn reset_cast_aim_calibration(
+    state: State<'_, Arc<MaaState>>,
+    mode: String,
+    confirmed: bool,
+) -> Result<usize, String> {
+    maapetit_maa::reset_cast_aim_calibration(&state, &mode, confirmed)
 }
 
 #[tauri::command]

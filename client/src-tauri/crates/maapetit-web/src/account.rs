@@ -86,6 +86,15 @@ pub(super) async fn reset_flick_calibration(
         .map_err(|e| (StatusCode::BAD_REQUEST, e))
 }
 
+pub(super) async fn reset_cast_aim_calibration(
+    State(state): State<WebState>,
+    Json(request): Json<FlickReset>,
+) -> Result<Json<usize>, (StatusCode, String)> {
+    maapetit_maa::reset_cast_aim_calibration(&state.maa_state, &request.mode, request.confirmed)
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+}
+
 pub(super) async fn clear_fishing_stats(
     State(state): State<WebState>,
     Query(query): Query<FishingStatsQuery>,
@@ -131,12 +140,14 @@ pub(super) async fn read_album_sync(
         .await
         .map(Json)
         .map_err(|e| {
-            let status = if e.contains("会话无效") {
-                StatusCode::BAD_REQUEST
-            } else {
-                StatusCode::INTERNAL_SERVER_ERROR
+            let status = match e {
+                maapetit_account::AlbumSyncError::InvalidSession => StatusCode::BAD_REQUEST,
+                maapetit_account::AlbumSyncError::Io(_)
+                | maapetit_account::AlbumSyncError::InvalidData(_) => {
+                    StatusCode::INTERNAL_SERVER_ERROR
+                }
             };
-            (status, e)
+            (status, e.to_string())
         })
 }
 

@@ -34,7 +34,7 @@ mod agent_job {
     use log::warn;
     use std::ffi::c_void;
     use std::mem::size_of;
-    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::process::Child;
     use std::sync::OnceLock;
     use windows::core::PCWSTR;
@@ -72,6 +72,17 @@ mod agent_job {
         }
     }
 
+    /// A per-child job for helpers with a shorter lifetime than the agent host.
+    /// Dropping the returned handle also stops descendants of a venv launcher.
+    pub fn child_process_job(child: &Child) -> Result<OwnedHandle, windows::core::Error> {
+        let job = create_kill_on_close_job()?;
+        // SAFETY: the new, non-inheritable job handle has exactly one owner.
+        let owner = unsafe { OwnedHandle::from_raw_handle(job.0) };
+        // SAFETY: both handles remain live for the duration of this call.
+        unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle()))? };
+        Ok(owner)
+    }
+
     /// 将 Agent 子进程绑定到 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object。
     /// 即使客户端因托盘退出、重启、崩溃或强制结束而跳过 Rust 析构，操作系统也会自动终止所有 Agent。
     pub(super) fn assign_child(child: &Child) {
@@ -95,6 +106,9 @@ mod agent_job {
         }
     }
 }
+
+#[cfg(windows)]
+pub use agent_job::child_process_job;
 
 const CLIENT_EVENT_PREFIX: &str = "__MAAPETIT_EVENT_V1__";
 const MAX_CLIENT_EVENT_BYTES: usize = 8 * 1024;
@@ -780,6 +794,9 @@ async fn start_single_agent(
         #[cfg(not(windows))]
         let mut cmd = Command::new(&exec_path);
 
+        #[cfg(windows)]
+        cmd.env("MAAPETIT_VIDEO_CHANNEL", crate::MaaState::video_channel(&instance_id));
+
         cmd.args(&args)
             .current_dir(&cwd)
             .env("PYTHONIOENCODING", "utf-8")
@@ -787,7 +804,6 @@ async fn start_single_agent(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        #[cfg(target_os = "macos")]
         cmd.env("MAAPETIT_DATA_DIR", maapetit_storage::get_app_data_dir()?);
 
         #[cfg(windows)]
@@ -1025,6 +1041,7 @@ async fn start_single_agent(
 }
 
 pub(super) struct Jobs {
+    pub(super) submitted: crate::SubmittedJobs,
     pub(super) timeouts: tokio::sync::watch::Receiver<Option<crate::NoCatch>>,
     #[cfg(windows)]
     pub(super) regular: bool,
@@ -1163,8 +1180,16 @@ pub(super) async fn start_tasks(
     };
     debug!("[start_tasks] Resource, controller and tasker acquired, proceeding...");
 
-    drop(stale_agents);
-    drop(stale_tasker);
+    if !stale_agents.is_empty() || stale_tasker.is_some() {
+        let _ = tokio::task::spawn_blocking(move || {
+            for agent in &mut stale_agents {
+                agent.shrink_timeout_if_dead();
+            }
+            drop(stale_agents);
+            drop(stale_tasker);
+        })
+        .await;
+    }
 
     // 检查 Tasker 初始化状态
     if !tasker.inited() {
@@ -1204,6 +1229,7 @@ pub(super) async fn start_tasks(
         .collect::<Vec<_>>());
     debug!("[start_tasks] Submitting {} tasks...", tasks.len());
     let task_ids_ret;
+    let mut submitted = crate::SubmittedJobs::default();
     {
         // 初始化/追加后端 TaskRunState（单一真相来源）并缓存 task_ids
         debug!(
@@ -1247,6 +1273,9 @@ pub(super) async fn start_tasks(
                     #[cfg(windows)]
                     {
                         regular |= task.entry != "MaaPetit_Exploration";
+                    }
+                    if reset_state {
+                        submitted.accepted(job.id, idx + 1, &task.entry, task.task_name.as_deref());
                     }
                     instance
                         .task_run_state
@@ -1297,6 +1326,7 @@ pub(super) async fn start_tasks(
     );
 
     Ok(Jobs {
+        submitted,
         timeouts,
         #[cfg(windows)]
         regular,
@@ -1320,6 +1350,25 @@ pub fn stop_agent(maa_state: &Arc<MaaState>, instance_id: &str) -> Result<(), St
         std::mem::take(&mut instance.agents)
     };
     crate::agent::disconnect_agents(&maa_state.runs, agents);
+    Ok(())
+}
+
+/// 仅终止实例当前关联的 Agent 子进程，而不提前断开或销毁 SDK Client。
+/// 用于强制停止超时场景：先关闭 IPC 对端让 `MaaTasker` 尽快退出运行态，
+/// 待 `group.running()` 返回 false 后再由 `stop_agent` 安全断开并销毁 Client。
+pub fn terminate_agent_processes(
+    maa_state: &Arc<MaaState>,
+    instance_id: &str,
+) -> Result<(), String> {
+    info!(
+        "terminate_agent_processes called for instance: {}",
+        instance_id
+    );
+    let mut instances = maa_state.instances.lock().map_err(|e| e.to_string())?;
+    let instance = instances.get_mut(instance_id).ok_or("Instance not found")?;
+    for agent in &mut instance.agents {
+        agent.kill_process();
+    }
     Ok(())
 }
 

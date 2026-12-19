@@ -20,12 +20,19 @@ struct Runner {
 fn start_error(id: &str, stop: &maa::StopSignal, error: String) -> Outcome {
     use maa::StopReason::*;
     match stop.reason() {
-        Some(User | Exit | PreparationCancelled) => return Outcome::Stopped,
+        Some(User | Exit | PreparationCancelled | ExplorationRestart) => return Outcome::Stopped,
         Some(Expired) => log::warn!("Preparation expired for {id}"),
         Some(PreparationFailed) => log::warn!("Client preparation failed for {id}"),
         None => log::error!("Failed to start {id}: {error}"),
     }
     Outcome::Rejected
+}
+
+fn should_notify(outcome: Outcome, reason: Option<maa::StopReason>) -> bool {
+    !matches!(
+        (outcome, reason),
+        (Outcome::Stopped, Some(maa::StopReason::ExplorationRestart))
+    )
 }
 
 struct ProgressTimer {
@@ -95,8 +102,11 @@ impl Runner {
             let (mode, interval) = FishingMode::interval(task)?;
             Some((key, mode, interval))
         })?;
-        *timer = previous;
         let native_id = group.running_task_id(key);
+        if mode == FishingMode::BazaarBridge && native_id.is_none() {
+            return None;
+        }
+        *timer = previous;
         ProgressTimer::tick(timer, key, native_id, mode, interval)
             .map(|(mode, start)| (mode, start, native_id))
     }
@@ -219,17 +229,32 @@ impl Runner {
             let mut timeouts = super::no_catch::Episodes::default();
             let mut stopping = None;
             let mut retry = tokio::time::Instant::now();
-            let mut detached = false;
+            let mut force_killed = false;
             while group.running() {
                 if group.stopped() {
+                    sending.abort_all();
                     #[cfg(windows)]
                     group.release_power();
                     let now = tokio::time::Instant::now();
                     let since = *stopping.get_or_insert(now);
-                    if !detached && now.duration_since(since) >= Duration::from_secs(5) {
-                        detached = true;
-                        if let Err(error) = maa::stop_agent(&self.maa, id) {
-                            log::warn!("Agent cleanup for {id}: {error}");
+                    if !force_killed && now.duration_since(since) >= Duration::from_secs(5) {
+                        force_killed = true;
+                        // Terminate child processes first without destroying BoundAgentClient
+                        // while MaaTasker is still running, avoiding native IPC use-after-free.
+                        let maa = Arc::clone(&self.maa);
+                        let instance_id = id.to_owned();
+                        match tokio::task::spawn_blocking(move || {
+                            maa::terminate_agent_processes(&maa, &instance_id)
+                        })
+                        .await
+                        {
+                            Ok(Ok(())) => {}
+                            Ok(Err(error)) => {
+                                log::warn!("Agent process termination for {id}: {error}");
+                            }
+                            Err(error) => {
+                                log::warn!("Agent process termination task for {id}: {error}");
+                            }
                         }
                     }
                     if now >= retry {
@@ -248,17 +273,24 @@ impl Runner {
                         let summary = Summary::progress(mode, start, &run, task);
                         if let Some(plan) = summary.plan(&self.config) {
                             let config = Arc::clone(&self.config);
-                            sending.spawn(async move { summary.send(&config, plan).await });
+                            let current = group.progress_guard(task, mode.entry());
+                            sending.spawn(async move {
+                                summary.send_if_current(&config, plan, current).await;
+                            });
                         }
                     }
                 }
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
             // The group still owns the activity guard, so a successor cannot lose its agents.
-            if !detached {
-                if let Err(error) = maa::stop_agent(&self.maa, id) {
-                    log::warn!("Agent cleanup for {id}: {error}");
-                }
+            // Disconnect/destroy BoundAgentClient only after `group.running()` is false, and
+            // run the blocking SDK teardown off Tokio worker threads.
+            let maa = Arc::clone(&self.maa);
+            let instance_id = id.to_owned();
+            match tokio::task::spawn_blocking(move || maa::stop_agent(&maa, &instance_id)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => log::warn!("Agent cleanup for {id}: {error}"),
+                Err(error) => log::warn!("Agent cleanup task for {id}: {error}"),
             }
         }
         let record = run.finish(result.as_ref().map_err(|&outcome| outcome));
@@ -267,11 +299,17 @@ impl Runner {
             // Close admission while we still own the run, before a successor can start.
             self.maa.runs.close();
         }
-        let mut summary = Summary::from(&record);
+        let mut summary =
+            Summary::final_run(&record, result.as_ref().ok().map(maa::TaskGroup::submitted));
         if let Ok(group) = &result {
             summary.final_fishing(&record, group);
         }
-        let notification = summary.plan(&self.config);
+        let reason = result.as_ref().ok().and_then(|group| group.stop_reason());
+        let notification = if should_notify(record.outcome, reason) {
+            summary.plan(&self.config)
+        } else {
+            None
+        };
         drop(fishing);
         drop(result);
         let outcome = record.outcome.preference();
@@ -481,6 +519,16 @@ pub async fn start_interactive(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_exploration_restart_stops_are_silent() {
+        use maa::StopReason::{ExplorationRestart, User};
+        assert!(!should_notify(Outcome::Stopped, Some(ExplorationRestart)));
+        assert!(should_notify(Outcome::Stopped, Some(User)));
+        assert!(should_notify(Outcome::Failed, Some(ExplorationRestart)));
+        assert!(should_notify(Outcome::Rejected, None));
+    }
+
     use serde_json::json;
     #[tokio::test(start_paused = true)]
     async fn inland_progress_uses_its_own_deadline_and_never_bursts_after_sleep() {
@@ -501,6 +549,31 @@ mod tests {
             Some(due)
         );
         assert!(ProgressTimer::tick(&mut timer, "b", Some(3), InlandLake, interval).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bazaar_progress_runs_once_before_minute_35_and_restarts_with_the_native_task() {
+        let interval = Duration::from_secs(30 * 60);
+        let mut timer = None;
+        let mut tick = |id| {
+            ProgressTimer::tick(
+                &mut timer,
+                "bazaar",
+                Some(id),
+                FishingMode::BazaarBridge,
+                interval,
+            )
+        };
+        assert!(tick(7).is_none());
+        tokio::time::advance(Duration::from_secs(29 * 60)).await;
+        assert!(tick(7).is_none());
+        tokio::time::advance(Duration::from_secs(60)).await;
+        assert_eq!(tick(7).unwrap().0, FishingMode::BazaarBridge);
+        tokio::time::advance(Duration::from_secs(5 * 60)).await;
+        assert!(tick(7).is_none());
+        assert!(tick(8).is_none());
+        tokio::time::advance(interval).await;
+        assert_eq!(tick(8).unwrap().0, FishingMode::BazaarBridge);
     }
 
     #[tokio::test]

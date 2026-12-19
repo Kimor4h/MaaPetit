@@ -18,6 +18,7 @@ import math
 import cv2
 import numpy as np
 
+from maapetit.agent.adaptive_flick import bank_offset
 from maapetit.agent.coastal_ai import get_fish_detector
 from maapetit.agent.coastal_vision import (
     PLAYER_SCREEN_CENTER,
@@ -39,6 +40,12 @@ INLAND_SIDE_READY_MIN_Y: float = 275.0
 INLAND_SIDE_READY_MAX_DIST_PX: float = 395.0
 INLAND_LOWER_READY_MIN_Y: float = 430.0
 INLAND_LOWER_READY_MAX_DIST_PX: float = 520.0
+INLAND_CORNER_TURN_MIN_DEG: float = 22.0
+INLAND_CORNER_READY_MIN_Y: float = 135.0
+INLAND_CORNER_READY_MAX_DIST_PX: float = 465.0
+INLAND_CORNER_READY_MIN_SIDE_PX: float = 90.0
+INLAND_AT_SHORE_READY_MIN_Y: float = 185.0
+INLAND_AT_SHORE_READY_MAX_DIST_PX: float = 385.0
 INLAND_BOTTOM_FIRST_Y_WEIGHT: float = 1.5
 
 INLAND_AI_CONF_FISH: float = 0.35
@@ -289,6 +296,7 @@ def is_fish_separated_by_land_barrier(
     water_mask: Frame | None,
     *,
     player_xy: tuple[float, float] = (float(PLAYER_TILE_CENTER_XY[0]), float(PLAYER_TILE_CENTER_XY[1])),
+    bank_aware: bool = False,
 ) -> bool:
     """Return True when a grass bridge or wide land peninsula separates the player from `fish`'s pond.
 
@@ -349,6 +357,16 @@ def is_fish_separated_by_land_barrier(
     # 2. Detect wide land peninsula separating player from the next pond ahead.
     first_w_idx = next((idx for idx, v in enumerate(samples) if v), None)
     if first_w_idx is None:
+        # The ray ends at 96% of the distance. A close fish touching a sloping
+        # bank can have no wet samples, even when its center is in this pond.
+        # Never bypass a water/land/water crossing or the wide peninsula limit.
+        if bank_aware and total_dist <= INLAND_LAND_BARRIER_MAX_SPAN_PX:
+            offset = bank_offset(water_mask, fx, fy)
+            if offset is not None:
+                dx, dy = offset
+                ix, iy = round(fx * w / 1280), round(fy * h / 720)
+                if water_mask[iy, ix] > 0 and (fx - px) * dx + (fy - py) * dy > 0:
+                    return False
         return True
     first_t = 0.06 + (0.90 * first_w_idx / max(1, _BARRIER_RAY_SAMPLES - 1))
     land_span_px = first_t * total_dist
@@ -357,15 +375,39 @@ def is_fish_separated_by_land_barrier(
     return False
 
 
-def is_ready_to_cast_inland(fish: FishShadow, *, water_mask: Frame | None = None) -> bool:
-    """Return True when the fish is inside the asymmetric cast band (tight upper for sunken ponds, unclipped lower)."""
-    if is_fish_separated_by_land_barrier(fish, water_mask):
+def is_ready_to_cast_inland(
+    fish: FishShadow,
+    *,
+    water_mask: Frame | None = None,
+    corner_turn_deg: float = 0.0,
+    approach_shore: bool = False,
+    at_shore: bool = False,
+    bank_aware: bool = False,
+) -> bool:
+    """Return True when the fish is inside the asymmetric cast band (or about to be left behind by a corner turn)."""
+    if is_fish_separated_by_land_barrier(fish, water_mask, bank_aware=bank_aware):
         return False
     if fish.cy >= INLAND_READY_MIN_Y and fish.dist_to_player <= INLAND_READY_MAX_DIST_PX:
         return True
     if fish.cy >= INLAND_SIDE_READY_MIN_Y and fish.dist_to_player <= INLAND_SIDE_READY_MAX_DIST_PX:
         return True
-    return fish.cy >= INLAND_LOWER_READY_MIN_Y and fish.dist_to_player <= INLAND_LOWER_READY_MAX_DIST_PX
+    if fish.cy >= INLAND_LOWER_READY_MIN_Y and fish.dist_to_player <= INLAND_LOWER_READY_MAX_DIST_PX:
+        return True
+    if at_shore and fish.cy >= INLAND_AT_SHORE_READY_MIN_Y and fish.dist_to_player <= INLAND_AT_SHORE_READY_MAX_DIST_PX:
+        return True
+    # Outside-corner rescue: when the route ahead turns away from a visible adjacent-pond fish,
+    # rotating the camera first swings the fish off the bottom-side edge forever. Catch it before turning.
+    if (
+        approach_shore
+        and water_mask is not None
+        and abs(corner_turn_deg) >= INLAND_CORNER_TURN_MIN_DEG
+        and fish.cy >= INLAND_CORNER_READY_MIN_Y
+        and fish.dist_to_player <= INLAND_CORNER_READY_MAX_DIST_PX
+    ):
+        dx = float(fish.cx) - float(PLAYER_SCREEN_CENTER[0])
+        if abs(dx) >= INLAND_CORNER_READY_MIN_SIDE_PX and dx * float(corner_turn_deg) < 0.0:
+            return True
+    return False
 
 
 def inland_cancel_cooldown_s(cancel_reason: str | None) -> float:

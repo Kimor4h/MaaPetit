@@ -1994,9 +1994,22 @@ class TreeChoppingLoopTests(unittest.TestCase):
             self.assertTrue(TreeChoppingAction.run.__wrapped__(action, fake_ctx, fake_argv))
         self.assertEqual(captured["route_style"], "line")
         self.assertIsNone(captured["tile_preset"])
+        self.assertEqual(captured["pickup_hold_s"], 1.0)
         # The pipeline leaves the step budget per tree to the code's default.
         self.assertNotIn("max_steps_without_tree", common["MaaPetit_TreeChopping"]["custom_action_param"])
         self.assertEqual(captured["max_steps_without_tree"], tc.DEFAULT_MAX_STEPS_WITHOUT_TREE)
+
+        for route in ("line", "low_angle_backward", "tiles"):
+            with (
+                self.subTest(route=route),
+                patch.object(tc, "Runtime", return_value=fake_runtime),
+                patch.object(tc, "run_tree_chopping_loop", side_effect=_fake_loop),
+                patch("maapetit.agent.action.tree_chopping_low_angle.run_low_angle_backward_route", side_effect=_fake_loop),
+            ):
+                captured.clear()
+                fake_argv.custom_action_param = json.dumps({"route_style": route, "auto_pickup": False})
+                self.assertTrue(TreeChoppingAction.run.__wrapped__(action, fake_ctx, fake_argv))
+                self.assertIsNone(captured["pickup_hold_s"])
 
 
 

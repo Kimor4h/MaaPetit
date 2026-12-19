@@ -4,12 +4,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 import re
 import time as _wall_time
-from typing import TYPE_CHECKING, Callable, Generator, Iterable, Sequence
+from typing import TYPE_CHECKING, Callable, Generator, Iterable, Iterator, Sequence
 
 import cv2
 
 from maa.define import OCRResult, RecognitionDetail, Rect
 
+from maapetit.agent import video_annotations
 from maapetit.agent.diagnostics import FailureEvidence
 from maapetit.agent.time_budget import timed as _budget_timed
 from maapetit.agent.img_types import Frame
@@ -277,10 +278,18 @@ class Runtime:
         generation = session.generation if session is not None else None
         if session is not None:
             session.evidence.remember_frame(normalized, generation)
+        video_annotations.publish("keys", self._held_inputs())
         self.frame_viewport = viewport
         self._viewport_generation = generation
         record_perf_sample("capture", elapsed_ms, frame_wh=viewport.frame_size)
         return normalized
+
+    def _held_inputs(self) -> Iterator[tuple[int, int]]:
+        """Keys (kind 0) and mouse buttons (kind 1) held right now, for the task video."""
+        adapter = getattr(self, "_input", None)
+        if adapter is not None:
+            yield from ((0, code) for code in sorted(getattr(adapter, "held", ())))
+            yield from ((1, button) for button in sorted(getattr(adapter, "buttons", ())))
 
     @property
     def viewport(self) -> GameViewport:
@@ -418,12 +427,15 @@ class Runtime:
             )
         elif hold_alt:
             binding = self.game_keys.get("cursor")
-            alt_vk = int(binding.code) if binding.kind != "mouse" else 0x12
+            from maapetit.agent.mac.controller import MacController
+            cursor_vk = int(binding.code) if binding.kind != "mouse" else 0x12
+            if isinstance(self.controller, MacController):
+                cursor_vk = self.controller.cursor_modifier(cursor_vk)
             key_down_attempted = False
             raised = False
             try:
                 key_down_attempted = True
-                self.controller.post_key_down(alt_vk).wait()
+                self.controller.post_key_down(cursor_vk).wait()
                 self.sleep(0.08)
                 succeeded = bool(self.controller.post_click(cx, cy).wait().succeeded)
                 self.sleep(0.03)
@@ -433,18 +445,21 @@ class Runtime:
             finally:
                 if key_down_attempted:
                     try:
-                        self.controller.post_key_up(alt_vk).wait()
+                        self.controller.post_key_up(cursor_vk).wait()
                     except Exception:
                         if not raised:
                             raise
         else:
             succeeded = bool(self.controller.post_click(cx, cy).wait().succeeded)
+        if succeeded:
+            video_annotations.publish("click", [(x, y)])
         if succeeded and post_delay > 0:
             self.sleep(post_delay)
         return succeeded
 
     def click_box(self, box: tuple[int, int, int, int], *, post_delay: float = 0.45) -> bool:
         x, y, w, h = box
+        video_annotations.publish("boxes", [box])
         return self.click(x + w // 2, y + h // 2, post_delay=post_delay)
 
     def click_panel(self, x: int, y: int, *, post_delay: float = 0.45) -> bool:
@@ -477,6 +492,8 @@ class Runtime:
             )
         else:
             succeeded = bool(self.controller.post_click(cx, cy).wait().succeeded)
+        if succeeded:
+            video_annotations.publish("click", [viewport.to_reference(cx, cy)])
         if succeeded and post_delay > 0:
             self.sleep(post_delay)
         return succeeded
@@ -527,6 +544,8 @@ class Runtime:
                     release_fallback=(lambda: adapter.force_release_mouse(contact)) if adapter is not None else None,
                 )
             )
+        if succeeded:
+            video_annotations.publish("path", [(x1, y1), (x2, y2)])
         if succeeded and post_delay > 0:
             self.sleep(post_delay)
         return succeeded

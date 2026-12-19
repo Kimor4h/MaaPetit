@@ -154,7 +154,7 @@ def run_line_route(
     chop_hits: int = tc.DEFAULT_CHOP_HITS,
     chop_interval_s: float = tc.DEFAULT_CHOP_INTERVAL_S,
     chop_hold_s: float = 0.0,
-    pickup_hold_s: float = tc.DEFAULT_PICKUP_HOLD_S,
+    pickup_hold_s: float | None = tc.DEFAULT_PICKUP_HOLD_S,
     walk_step_s: float = tc.DEFAULT_WALK_STEP_S,
     auto_eat: bool = True,
     align_camera: bool = True,
@@ -180,9 +180,9 @@ def run_line_route(
         else food_vision
     )
     scale_fn = lambda: getattr(runtime, "capture_horizontal_scale", 1.0)  # noqa: E731
-    p_detector = (
-        PickupDetector(horizontal_scale_fn=scale_fn) if pickup_detector is None else pickup_detector
-    )
+    p_detector = pickup_detector
+    if p_detector is None and pickup_hold_s is not None:
+        p_detector = PickupDetector(horizontal_scale_fn=scale_fn)
     d_detector = (
         DialogueDetector(
             horizontal_scale_fn=scale_fn,
@@ -294,7 +294,7 @@ def run_line_route(
         runtime.log(
             f"自动砍树已启动（白线路线：耕种土路 + 绿茵场白线，{detector_zh}，{lighting_zh}，"
             f"{_light_zh(start.light, sunrise_h, sunset_h, now_hour=game_hour_now())}；"
-            f"{tc.chop_plan_zh(chop_hits, chop_interval_s, chop_hold_s)}，长按拾取 {float(pickup_hold_s):.1f}s）。"
+            f"{tc.chop_plan_zh(chop_hits, chop_interval_s, chop_hold_s)}，{tc.pickup_plan_zh(pickup_hold_s)}）。"
         )
 
         memories: list[tc._ChopMemory] = []
@@ -508,7 +508,7 @@ def run_line_route(
                     continue
                 last_tree_step = nav.grid_steps
                 runtime.log(
-                    f"已完成第 {trees_chopped} 处砍树点（{side_zh} 进站{tc.chop_done_zh(chop_hits, chop_hold_s)} + 长按拾取）。"
+                    f"已完成第 {trees_chopped} 处砍树点（{side_zh} 进站{tc.chop_done_zh(chop_hits, chop_hold_s, pickup_hold_s)}）。"
                 )
                 finished = _finish_tree(outcome)
                 if finished is not None:

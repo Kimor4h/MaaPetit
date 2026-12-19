@@ -755,8 +755,8 @@ export default {
     settings: 'Settings',
     statistics: 'Statistics & Fishing Report',
     about: 'About',
-    renameInstance: 'Rename Instance',
-    instanceName: 'Instance Name',
+    renameInstance: 'Rename Workflow',
+    instanceName: 'Workflow Name',
     dragToReorder: 'Drag to reorder',
     closeTabConfirmTitle: 'Close Tab',
     closeTabConfirmMessage: 'Are you sure you want to close "{{name}}"?',
@@ -777,21 +777,16 @@ export default {
     title: 'Keep on top',
     pinned: 'Pinned on top',
     enable: 'Always on top',
-    hint: 'Floats above the game in windowed or borderless fullscreen. Exclusive fullscreen is owned by the system and cannot be covered.',
-    clickThrough: 'Click through while pinned',
-    clickThroughHint: 'Clicks pass straight to the game underneath (placing crops, tapping friendship prompts). Only applies while pinned.',
+    clickThrough: 'Click-through',
     opacity: 'Opacity',
-    altTitle: 'Pinned windows click through by default',
-    altHintBefore: 'Hold',
-    altHintAfter: 'to interact with it temporarily (drag, adjust opacity, unpin). Click-through resumes as soon as you release it.',
-    noPersistHint: 'The pin and opacity are not saved — restarting resets them.',
-    clickThroughRemembered: 'The click-through toggle is remembered.',
+    interact: 'Hold <keycap>Alt</keycap> to interact',
+    disableClickThrough: 'Disable click-through',
   },
 
   // Settings
   settings: {
     hotkeyStartDesc: "Click the key box on the right and press a key or shortcut to record",
-    hotkeyStopDesc: "Immediately stops the running flow (must differ from Start hotkey)",
+    hotkeyStopDesc: "Immediately stops the running workflow (must differ from Start hotkey)",
     hotkeyToggleDesc: "Supports keyboard keys, shortcuts, and mouse Side 1 / Side 2 / Middle buttons",
     pressEscCancel: "Press Esc to cancel",
     title: 'Settings',
@@ -902,7 +897,7 @@ export default {
     hotkeysStartTasks: 'Start Tasks Hotkey',
     hotkeysStopTasks: 'Stop Tasks Hotkey',
     hotkeysHint:
-      'Effective only on the main screen, used to start/stop tasks of the current instance. Modifier combinations are supported (e.g. Ctrl+F10, Ctrl+Shift+F11); plain F5/F12 remain reserved by the system/browser.',
+      'Effective only on the main screen, used to start/stop tasks of the current workflow. Modifier combinations are supported (e.g. Ctrl+F10, Ctrl+Shift+F11); plain F5/F12 remain reserved by the system/browser.',
     hotkeysConflict:
       'Choose different shortcuts for starting tasks, stopping tasks and toggling Resident Assist.',
     hotkeysGlobal: 'Global hotkeys',
@@ -955,7 +950,7 @@ export default {
     helpImproveEnableAll: 'Enable all',
     helpImproveSoftwareDisabledHint:
       'Anonymous data reporting is disabled in debug / development builds.',
-    maxLogsPerInstance: 'Max logs per instance',
+    maxLogsPerInstance: 'Max logs per workflow',
     maxLogsPerInstanceHint:
       'Oldest logs will be discarded when exceeding the limit (recommended 500–2000)',
     resetWindowLayout: 'Reset Window Layout',
@@ -1294,6 +1289,8 @@ export default {
   },
   optionEditor: {
     flickResetShort: 'Reset',
+    resetAdaptiveFlick: 'Reset Flick Cast 2.0',
+    adaptiveFlickResetConfirm: 'Clear Flick Cast 2.0 calibration for {{mode}} at all resolutions? Original Flick Cast calibration will be kept.',
     resetFlick: 'Reset flick calibration',
     flickPond: 'Pond',
     flickCoastal: 'Coastal',
@@ -1302,6 +1299,13 @@ export default {
     flickResetDone: 'Calibration reset. Learning will resume on the next flick cast.',
     flickResetEmpty: 'No saved calibration for this mode.',
     flickResetFailed: 'Reset failed. Stop all tasks and check data folder permissions.',
+    resetCastAim: 'Reset cast-aim calibration',
+    castAimResetShort: 'Reset aim',
+    castAimResetConfirm: 'Clear cast-aim calibration for {{mode}} at all resolutions? The next use of Independent Calibrated Aim will calibrate again automatically. Other modes, flick calibration, task settings and catch stats are unaffected.',
+    castAimResetBusy: 'Stop all tasks before resetting.',
+    castAimResetDone: 'Cast-aim calibration reset. It will recalibrate the next time it is used.',
+    castAimResetEmpty: 'No saved cast-aim calibration for this mode.',
+    castAimResetFailed: 'Reset failed. Stop all tasks and check data folder permissions.',
     loadingDescription: 'Loading description...',
     loadedFromFile: 'Content loaded from local file',
     loadedFromUrl: 'Content loaded from URL',
@@ -1333,13 +1337,13 @@ export default {
     taskItemCount: "{{count}} tasks",
     importToCreate: "Import configuration",
     presetHint: "You can add, remove, or edit tasks anytime after creating",
-    emptyFlowsTitle: "No flows yet",
-    emptyFlowsDesc: "Create a blank flow to arrange tasks freely, or start with one click from a built-in preset below",
+    emptyFlowsTitle: "No workflows yet",
+    emptyFlowsDesc: "Create a blank workflow to arrange tasks freely, or start with one click from a built-in preset below",
     resizeQueueHint: "Drag to resize queue width, double-click to reset",
-    closeMultipleFlowsConfirm: "Close the {{count}} selected flows? You can restore them from Recently Closed.",
+    closeMultipleFlowsConfirm: "Close the {{count}} selected workflows? You can restore them from Recently Closed.",
     title: 'Choose a Preset',
     hint: 'Apply a predefined task configuration to get started quickly',
-    emptyTitle: 'No tasks in this instance yet',
+    emptyTitle: 'No tasks in this workflow yet',
     emptySubtitle: 'Add tasks manually, import an existing config, or apply a preset below',
     emptySubtitleNoPreset: 'Add tasks below or import an existing configuration',
     applyPresetDivider: 'Or apply a preset',
@@ -1634,6 +1638,18 @@ export default {
     saveDraw: 'Save Debug Images',
     saveDrawHint:
       'Save recognition and action debug images to log directory (auto-disabled on restart)',
+    videoPreview: 'Live video overlay',
+    videoPreviewHint: 'Show task frames, detections and actions in a movable, resizable window.',
+    saveReplay: 'Save recent debug videos',
+    saveReplayHint: 'Save footage and logs when a task finishes, fails or stops. Keep 1–20 clips with the last 1–30 minutes of each run.',
+    clipCount: 'Keep',
+    clipUnit: 'clips',
+    clipLength: 'Duration per clip',
+    minuteUnit: 'min',
+    openVideos: 'Open folder',
+    clearVideos: 'Clear video files',
+    clearVideosConfirm: 'Delete {{count}} saved debug videos and their logs ({{size}})?',
+    videosCleared: 'Cleared video files and freed {{size}}',
     tcpCompatMode: 'Communication Compat Mode',
     tcpCompatModeHint:
       'Try enabling this if the app crashes immediately after starting tasks. Only use in this case, as it may reduce performance',
@@ -1752,7 +1768,7 @@ export default {
     restore: 'Restore',
     import: 'Import',
     export: 'Export',
-    confirm: 'Replace instances, tasks and shared settings? A backup will be created first. Credentials, notification channels and local paths are excluded.',
+    confirm: 'Replace workflows, tasks and shared settings? A backup will be created first. Credentials, notification channels and local paths are excluded.',
     done: 'Done',
   },
   webserver: {
@@ -1870,8 +1886,8 @@ export default {
 
   // Onboarding
   onboarding: {
-    sidebarTitle: "Automation Flows",
-    sidebarMessage: "Automation Flows sit at the top of the left sidebar, followed by Planning, Handbook, Community Market, Resident Assist, and Statistics.",
+    sidebarTitle: "Workflows",
+    sidebarMessage: "Open Workflows at the top of the sidebar. Planning, Handbooks and Tools are grouped below.",
     startTitle: "Start running tasks",
     startMessage: "After configuring tasks and schedules, click Start Tasks in the top-right to run them in queue order; the bottom log drawer opens automatically while running.",
     title: 'Connect a Device',
@@ -1882,13 +1898,13 @@ export default {
     addTaskTitle: 'Add Tasks',
     addTaskMessage: 'Click here to browse available tasks and add the ones you need to the list.',
     desktopAddTaskMessage:
-      'Search and add more tasks to the current instance queue here, then click "Done" to return to task options.',
+      'Search and add more tasks to the current workflow queue here, then click "Done" to return to task options.',
     tabBarTitle: 'Manage Configurations',
     tabBarMessage:
       'Use the tabs at the top to create or switch between configurations — for example, one for daily automation and another for real-time utilities. Each configuration maintains its own tasks and device settings independently.',
     desktopTabBarMessage:
-      'Create, reorder, or switch instances in the left sidebar — each instance maintains its own task queue and device settings independently.',
-    taskListTitle: 'Instance Task Queue',
+      'Use the tabs at the top to create, reorder or switch workflows. Each has its own tasks and device settings.',
+    taskListTitle: 'Workflow Task Queue',
     taskListMessage:
       'Toggle tasks to run, drag to reorder execution priority, and select any task to configure its options in the right pane.',
     next: 'Next',
@@ -2084,7 +2100,6 @@ export default {
   schedule: {
     weekdaysMonToFri: "Mon–Fri",
     addPolicyBtn: "Add schedule",
-    clickPolicyHint: "Click a schedule to edit",
     editPolicyTitle: "Edit schedule",
     addPolicyTitle: "Add schedule",
     dialogDesc: "Applies to “{{name}}” · Missed or failed runs are logged automatically",
@@ -2143,7 +2158,7 @@ export default {
   // Context Menu
   contextMenu: {
     renameInstance: "Rename",
-    duplicateInstance: "Duplicate flow",
+    duplicateInstance: "Duplicate workflow",
     rename: "Rename",
     doubleClick: "Double-click",
     // Tab context menu
@@ -2583,10 +2598,10 @@ export default {
     linuxScreenCastTitle: 'Capture and input permissions',
     linuxScreenCastDesc: 'Wayland needs xdg-desktop-portal authorisation; Portal + UInput additionally requires read/write access to /dev/uinput.',
     goToMainLinux: 'Go to main window and connect later',
-    stepSelectPresets: 'Select Starter Instances',
-    selectPresetsTitle: 'Choose Starter Instances to Create',
-    selectPresetsPrompt: 'Check the preset workflows you want to start with—each creates its own instance. You can add presets or blank instances anytime from "+".',
-    selectPresetsBlankHint: 'No presets selected—1 blank instance will be created instead.',
+    stepSelectPresets: 'Select Starter Workflows',
+    selectPresetsTitle: 'Choose Starter Workflows to Create',
+    selectPresetsPrompt: 'Choose a preset for each workflow. Use + to add more presets or start from scratch.',
+    selectPresetsBlankHint: 'No presets selected—1 blank workflow will be created instead.',
   },
 
   // Preflight Check Dialog
@@ -2715,7 +2730,7 @@ export default {
     notifyFishingNamesCoverageUnknown: 'Whether the fish name list is complete cannot be confirmed',
     notifyFishingNamesUnknown: 'Fish names were not recorded; rare catches cannot be confirmed',
     notifyFishingStopReason: 'Stop reason: {{reason}}',
-    notifyFishingOverlapNote: 'Estimated from overlapping sessions; may include other instances',
+    notifyFishingOverlapNote: 'Estimated from overlapping sessions; may include other workflows',
     failureHints: {
       start_game:
         'Failed to launch game: verify the launcher path in settings, or launch Petit Planet manually to the main screen before running tasks.',
@@ -3169,10 +3184,18 @@ export default {
   },
   redesign: {
     nav: {
-      blankInstance: "New blank flow",
-      instances: 'Instances',
+      blankInstance: "New blank workflow",
+      instances: 'Workflows',
       planning: 'Planning',
-      communityAndTools: 'Community & Tools',
+      handbooks: 'Handbooks',
+      neighbor: 'Neighbors',
+      creature: 'Creatures',
+      starsea: 'Starsea',
+      marketShort: 'Community',
+      assistShort: 'Assist',
+      album: 'Album',
+      docs: 'Docs',
+      communityAndTools: 'Tools',
       community: 'Community & Tools',
       crop: 'Crops & Compost',
       flower: 'Flower Hybrid',
@@ -3184,11 +3207,16 @@ export default {
       expandSidebar: 'Expand sidebar',
       collapseSidebar: 'Collapse sidebar',
       sidebarLabel: 'Navigation',
-      newInstance: 'New Flow',
+      newInstance: 'New Workflow',
       running: 'Running',
     },
     status: {
-      dailyReset: 'Daily reset in {{time}}',
+      gameServer: 'Select game server',
+      dailyReset: 'Resets in {{time}}',
+      resetHoursMinutes: '{{hours}}h {{minutes}}m',
+      resetHours: '{{hours}}h',
+      resetMinutes: '{{minutes}}m',
+      resetSchedule: 'Resets daily at {{time}}',
       assistSummary: 'Assist {{key}} · {{state}} ({{count}}/{{total}})',
       on: 'On',
       off: 'Off',
@@ -3222,8 +3250,8 @@ export default {
       queueTab: 'Queue',
       configTab: 'Options',
       selectedCount: '{{selected}}/{{total}} selected',
-      currentFlowsHint: 'Active flows (tap to switch)',
-      activeFlowActions: 'Current flow · {{name}}',
+      currentFlowsHint: 'Active workflows (tap to switch)',
+      activeFlowActions: 'Current workflow · {{name}}',
       toolsAndManage: 'Tools & Management',
       taskActions: 'Task actions',
       moreActions: 'More actions',
@@ -3478,7 +3506,7 @@ export default {
       empty: {
         title: 'No fishing stats yet',
         desc: 'Once you run Fish Pond fishing, Coastal Patrol, Galactic Bazaar bridge loop or the resident auto reel-in, daily reports, purple/gold and Radiant yields and the all-time species ranking will accumulate here automatically.',
-        goFlows: 'Set up fishing tasks in flows',
+        goFlows: 'Set up fishing tasks in workflows',
         openAssist: 'Open resident assist',
       },
       profit: {
@@ -3661,7 +3689,7 @@ export default {
         empty: {
           title: 'No fishing stats yet',
           body: 'Once you run Pond fishing, Coastal Patrol, Bazaar Bridge or always-on auto-reel, daily reports, purple/gold and Radiant catches and all-time species rankings will build up here automatically.',
-          goFlows: 'Set up fishing tasks in Auto Flows',
+          goFlows: 'Set up fishing tasks in Workflows',
           openAssist: 'Open Always-on Assist',
         },
         profit: {
@@ -4092,7 +4120,7 @@ export default {
     loaded: "Framework loaded",
   },
   confirm: {
-    closeTabTitle: "Close flow",
+    closeTabTitle: "Close workflow",
   },
   fishingOverlay: {
     headerHint: "Click header to expand/collapse, drag to move",
@@ -4221,6 +4249,7 @@ export default {
     retry: 'Replay last cache',
     retryTip: 'Re-match and apply the last cached scan without controlling the game again',
     summaryTitle: 'Match summary',
+    pendingSummaryTitle: 'Pending match preview',
     rememberChoices: 'Remember these choices on this device for future incremental syncs',
     memoryCount: 'Local corrections: {{count}} (incremental only)',
     clearMemory: 'Clear corrections',
@@ -4233,6 +4262,7 @@ export default {
     reviewHint: 'Pick at most one match per name. Leave uncertain ones blank. The entire scan is rechecked before any overwrite.',
     blockedUnmatched: 'Unmatched',
     unmatchedHint: '{{count}} OCR entries could not be matched automatically (skipped; matched entries saved):',
+    blankUnmatchedHint: '{{count}} entries could not be recognized (blank or unreadable crops; skipped while keeping matched entries)',
     confirmOverwrite: 'Confirm Overwrite',
     pendingTrigger: 'Confirm Overwrite',
     pendingOverwriteToast: 'Scan complete. Overwrite mode will uncheck {{removed}} local entries — open Sync Album to confirm.',
@@ -4255,6 +4285,11 @@ export default {
     saved: 'Sync complete: {{creatures}} creatures, {{crops}} crops, {{flowers}} flowers, {{dishes}} dishes',
     partialSaved: 'Synced {{size}} tabs: {{matched}} matched ({{added}} added)',
     savedWithUnmatched: 'Saved {{matched}} matched entries ({{added}} added); {{unmatched}} entries could not be matched',
+    retrying: 'Re-matching...',
+    keepOneSection: 'Keep at least one category selected',
+    unmatchedMore: '{{count}} more not shown',
+    driftRefreshed: 'Local progress changed while waiting. Recalculated removals ({{removed}}); please confirm again.',
+    driftCancelled: 'Local progress changed while waiting. Overwrite cancelled; click "Replay last cache" to review.',
   },
   docs: {
     center: 'Docs Center',

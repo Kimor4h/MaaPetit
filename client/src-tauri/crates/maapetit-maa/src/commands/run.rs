@@ -29,7 +29,7 @@ fn has_running_tasks(state: &MaaState) -> Result<bool, String> {
 
 /// Keep admission closed while removing calibration, including during task preparation.
 pub fn reset_flick_calibration(state: &MaaState, mode: &str, confirmed: bool) -> Result<usize, String> {
-    if !confirmed || !matches!(mode, "pond" | "coastal") {
+    if !confirmed || !matches!(mode, "pond" | "coastal" | "adaptive_pond" | "adaptive_coastal") {
         return Err("Invalid calibration reset request".into());
     }
     let root = maapetit_storage::get_app_data_dir()?;
@@ -38,6 +38,108 @@ pub fn reset_flick_calibration(state: &MaaState, mode: &str, confirmed: bool) ->
         return Err("Stop all tasks before resetting calibration".into());
     }
     clear_flick_files(&root, mode).map_err(|e| e.to_string())
+}
+
+/// Remove the independent cast-aim calibration for one mode at every resolution.
+/// This stays separate from the legacy flick cache and from the other mode.
+pub fn reset_cast_aim_calibration(state: &MaaState, mode: &str, confirmed: bool) -> Result<usize, String> {
+    if !confirmed || !matches!(mode, "pond" | "coastal") {
+        return Err("Invalid cast-aim calibration reset request".into());
+    }
+    let root = maapetit_storage::get_app_data_dir()?;
+    let installing = state.installing.lock().map_err(|e| e.to_string())?;
+    if *installing || has_running_tasks(state)? {
+        return Err("Stop all tasks before resetting calibration".into());
+    }
+    clear_cast_aim_files(&root, mode).map_err(|e| e.to_string())
+}
+
+fn clear_cast_aim_files(root: &std::path::Path, mode: &str) -> std::io::Result<usize> {
+    use std::{fs, io};
+    let mut dir = root.to_path_buf();
+    for part in ["config", "cast_aim_v2"] {
+        dir.push(part);
+        let metadata = match dir.symlink_metadata() {
+            Ok(metadata) => metadata,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e),
+        };
+        #[cfg(windows)]
+        let redirected = std::os::windows::fs::MetadataExt::file_attributes(&metadata) & 0x400 != 0;
+        #[cfg(not(windows))]
+        let redirected = metadata.is_symlink();
+        if redirected || !metadata.is_dir() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid calibration directory"));
+        }
+    }
+    let prefixes = [
+        format!("{mode}-"),
+        format!("local-{mode}-"),
+        format!("reach-{mode}-"),
+    ];
+    let scoped_prefixes = [
+        (format!("view-{mode}-"), true),
+        // MovingSpeedStore writes both the unscoped
+        // speed-{mode}-{W}x{H}.json and per-direction
+        // speed-{mode}-{W}x{H}-{sector}.json.  The direction is part of the
+        // filename suffix, so it must be validated before deleting.
+        (format!("speed-{mode}-"), false),
+    ];
+    let sectors = [
+        "right", "down_right", "down", "down_left",
+        "left", "up_left", "up", "up_right",
+    ];
+    let is_dimension = |s: &str| !s.starts_with('0') && !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mut removed = 0;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let scoped_rest = scoped_prefixes
+            .iter()
+            .find_map(|(prefix, require_sector)| {
+                name.strip_prefix(prefix.as_str())
+                    .map(|rest| (rest, *require_sector))
+            });
+        if let Some((rest, require_sector)) = scoped_rest {
+            let parsed = rest
+                .strip_suffix(".json")
+                .and_then(|stem| {
+                    let (dimensions, sector) = match stem.split_once('-') {
+                        Some((dimensions, sector)) => (dimensions, Some(sector)),
+                        None => (stem, None),
+                    };
+                    if require_sector && sector.is_none() {
+                        return None;
+                    }
+                    let (width, height) = dimensions.split_once('x')?;
+                    if !(is_dimension(width) && is_dimension(height)) {
+                        return None;
+                    }
+                    if let Some(sector) = sector {
+                        if !sectors.contains(&sector) {
+                            return None;
+                        }
+                    }
+                    Some(())
+                });
+            if parsed.is_some() && entry.file_type()?.is_file() {
+                fs::remove_file(entry.path())?;
+                removed += 1;
+            }
+            continue;
+        }
+        for prefix in &prefixes {
+            let Some(rest) = name.strip_prefix(prefix.as_str()) else { continue };
+            let Some((width, height)) = rest.strip_suffix(".json").and_then(|s| s.split_once('x')) else { continue };
+            if is_dimension(width) && is_dimension(height) && entry.file_type()?.is_file() {
+                fs::remove_file(entry.path())?;
+                removed += 1;
+            }
+            break;
+        }
+    }
+    Ok(removed)
 }
 
 fn clear_flick_files(root: &std::path::Path, mode: &str) -> std::io::Result<usize> {
@@ -86,6 +188,7 @@ fn reset_only_selected_flick_mode() {
     let dir = root.join("config/flick_calibration");
     fs::create_dir_all(&dir).unwrap();
     for f in ["pond-1280x720.json", "pond-1920x1200.json", "coastal-1280x720.json",
+              "adaptive_pond-1280x720.json", "adaptive_coastal-1280x720.json",
               "pond-1920x1200.json.bak", "pond-1x.json", "settings.json"] {
         fs::write(dir.join(f), "{}").unwrap();
     }
@@ -93,7 +196,81 @@ fn reset_only_selected_flick_mode() {
     assert_eq!(clear_flick_files(&root, "pond").unwrap(), 2);
     assert_eq!(clear_flick_files(&root, "pond").unwrap(), 0);
     assert_eq!(clear_flick_files(&root, "coastal").unwrap(), 1);
+    assert_eq!(clear_flick_files(&root, "adaptive_pond").unwrap(), 1);
+    assert_eq!(clear_flick_files(&root, "adaptive_coastal").unwrap(), 1);
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 4);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn reset_only_selected_cast_aim_mode() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("cast-aim-reset-{}-{}", std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    assert_eq!(clear_cast_aim_files(&root, "pond").unwrap(), 0);
+    let dir = root.join("config/cast_aim_v2");
+    fs::create_dir_all(&dir).unwrap();
+    let sectors = [
+        "right", "down_right", "down", "down_left",
+        "left", "up_left", "up", "up_right",
+    ];
+    // Every production name from CastAimGainStore and MovingSpeedStore.  In
+    // particular the real per-view speed key is
+    // speed-{mode}-{W}x{H}-{sector}.json, not the fictitious speed-view-*.
+    let mut pond = vec![
+        "pond-1280x720.json".to_string(),
+        "local-pond-1280x720.json".to_string(),
+        "reach-pond-1280x720.json".to_string(),
+        "speed-pond-1280x720.json".to_string(),
+    ];
+    let mut coastal = vec![
+        "coastal-1280x720.json".to_string(),
+        "local-coastal-1280x720.json".to_string(),
+        "reach-coastal-1280x720.json".to_string(),
+        "speed-coastal-1280x720.json".to_string(),
+    ];
+    for sector in sectors {
+        pond.push(format!("view-pond-1280x720-{sector}.json"));
+        pond.push(format!("speed-pond-1280x720-{sector}.json"));
+        coastal.push(format!("view-coastal-1280x720-{sector}.json"));
+        coastal.push(format!("speed-coastal-1280x720-{sector}.json"));
+    }
+    for name in pond.iter().chain(coastal.iter()) {
+        fs::write(dir.join(name), "{}").unwrap();
+    }
+    let decoys = [
+        "pond-1920x1200.json.bak",
+        "pond-1x.json",
+        "pond-01280x720.json",
+        "local-pond-x.json",
+        "settings.json",
+        "view-pond-1280x720.json",
+        "view-pond-1280x720-diagonal.json",
+        "view-pond-1280x720-left.json.bak",
+        "speed-pond-1280x720-diagonal.json",
+        "speed-pond-1280x720-left.json.bak",
+        "speed-view-pond-1280x720-left.json",
+    ];
+    for name in decoys {
+        fs::write(dir.join(name), "{}").unwrap();
+    }
+    fs::create_dir(dir.join("pond-800x600.json")).unwrap();
+    assert_eq!(clear_cast_aim_files(&root, "pond").unwrap(), pond.len());
+    assert_eq!(clear_cast_aim_files(&root, "pond").unwrap(), 0);
+    for name in &pond {
+        assert!(!dir.join(name).exists(), "failed to clear {name}");
+    }
+    for name in &coastal {
+        assert!(dir.join(name).exists(), "wrong mode was cleared: {name}");
+    }
+    assert_eq!(clear_cast_aim_files(&root, "pond").unwrap(), 0);
+    assert_eq!(clear_cast_aim_files(&root, "coastal").unwrap(), coastal.len());
+    for name in decoys {
+        assert!(dir.join(name).exists(), "invalid name was removed: {name}");
+    }
+    assert!(dir.join("pond-800x600.json").is_dir());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), decoys.len() + 1);
     fs::remove_dir_all(&root).unwrap();
 }
 
@@ -344,10 +521,16 @@ impl TaskGroup {
         let jobs = match super::maa_agent::start_tasks(events, &reservation.state, request).await {
             Ok(jobs) => jobs,
             Err(error) => {
-                if let Err(cleanup) =
-                    super::maa_agent::stop_agent(&reservation.state, &reservation.instance)
+                let state = Arc::clone(&reservation.state);
+                let instance = reservation.instance.clone();
+                match tokio::task::spawn_blocking(move || {
+                    super::maa_agent::stop_agent(&state, &instance)
+                })
+                .await
                 {
-                    log::warn!("Agent cleanup failed: {cleanup}");
+                    Ok(Err(cleanup)) => log::warn!("Agent cleanup failed: {cleanup}"),
+                    Err(join_err) => log::warn!("Agent cleanup join failed: {join_err}"),
+                    Ok(Ok(())) => {}
                 }
                 reservation.check()?;
                 return Err(error);
@@ -368,6 +551,10 @@ impl TaskGroup {
     #[cfg(windows)]
     pub fn release_power(&mut self) {
         self.jobs.power = None;
+    }
+
+    pub fn submitted(&self) -> &crate::SubmittedJobs {
+        &self.jobs.submitted
     }
 
     /// IDs accepted by MaaFramework.
@@ -445,6 +632,29 @@ impl TaskGroup {
         running
     }
 
+    /// Recheck progress eligibility after the asynchronous journal read.
+    pub fn progress_guard(
+        &self,
+        task: Option<i64>,
+        entry: &'static str,
+    ) -> impl FnOnce() -> bool + use<> {
+        let stop = self.reservation.stop.clone();
+        let tasker = self.jobs.tasker.clone();
+        move || {
+            if stop.requested() || !tasker.running() {
+                return false;
+            }
+            task.is_none_or(|id| {
+                matches!(TaskStatus::query(&tasker, id), Ok(TaskStatus::Running))
+                    && tasker
+                        .get_task_detail(id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|detail| detail.entry == entry)
+            })
+        }
+    }
+
     /// Resolve native entries while the group still owns its tasker.
     pub fn ids_for_entries(&self, entries: &[&str]) -> Option<Vec<i64>> {
         let mut ids = Vec::new();
@@ -473,6 +683,9 @@ impl TaskGroup {
     pub fn stopped(&self) -> bool {
         self.reservation.stop.requested()
     }
+    pub fn stop_reason(&self) -> Option<crate::StopReason> {
+        self.reservation.stop.reason()
+    }
     pub fn exit_requested(&self) -> bool {
         self.reservation.stop.exit_requested()
     }
@@ -490,7 +703,9 @@ impl TaskGroup {
         let Some(ids) = self.reservation.finished_ids(&self.jobs.tasker) else {
             return true;
         };
-        self.jobs.expected += ids.len().saturating_sub(self.jobs.ids.len());
+        if let Some(appended) = ids.get(self.jobs.ids.len()..) {
+            self.jobs.expected = self.jobs.submitted.append(self.jobs.expected, appended);
+        }
         self.jobs.ids = ids;
         false
     }
@@ -548,7 +763,7 @@ mod update_activity_tests {
             .submit_prepared("run", Prepared { request, reply })
             .unwrap();
         use crate::StopReason::*;
-        for reason in [PreparationFailed, PreparationCancelled, Expired] {
+        for reason in [PreparationFailed, PreparationCancelled, Expired, ExplorationRestart] {
             assert_eq!(
                 crate::request_stop(&state, "i", "run", reason).unwrap(),
                 crate::StopOutcome::NoLongerActive
@@ -649,6 +864,41 @@ mod update_activity_tests {
                 .unwrap()
                 .finish_connection(&stale)
                 .is_err());
+        }
+    }
+
+    #[test]
+    fn exploration_restart_only_stops_the_observed_running_assist() {
+        use crate::StopOutcome::{NoLongerActive, Requested};
+        let state = Arc::new(MaaState::default());
+        let events = crate::EventBus::new(8);
+        for id in ["other", "maapetit-exploration"] {
+            let run = crate::ActiveRun {
+                id: "current".into(),
+                trigger: crate::RunTrigger::Manual,
+                started_at: 0,
+                policy: None,
+            };
+            let permit = Reservation::acquire(&state, id, run, &events).unwrap();
+            let restart = |run| {
+                crate::request_stop(&state, id, run, crate::StopReason::ExplorationRestart).unwrap()
+            };
+            assert_eq!(restart("current"), NoLongerActive);
+            let set_status = |status: &str| {
+                let mut instances = state.instances.lock().unwrap();
+                let runtime = instances.get_mut(id).unwrap();
+                runtime.task_run_state.overall_status = Some(status.into());
+            };
+            set_status("Failed");
+            assert_eq!(restart("current"), NoLongerActive);
+            set_status("Running");
+            assert_eq!(restart("stale"), NoLongerActive);
+            if id == "other" {
+                assert_eq!(restart("current"), NoLongerActive);
+            } else {
+                assert_eq!(restart("current"), Requested);
+                assert_eq!(permit.signal().reason(), Some(crate::StopReason::ExplorationRestart));
+            }
         }
     }
 

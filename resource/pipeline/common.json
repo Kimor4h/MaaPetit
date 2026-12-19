@@ -260,7 +260,7 @@
       "reel_timeout": 45.0,
       "auto_eat": true,
       "target_quality": "all",
-      "cast_strategy": "center_recheck",
+      "cast_strategy": "flick_cast",
       "record_harvest": true,
       "coast_offset_px": 45
     },
@@ -318,14 +318,16 @@
       "reel_timeout": 45.0,
       "auto_eat": true,
       "target_quality": "all",
-      "cast_strategy": "center_recheck",
+      "cast_strategy": "flick_cast",
       "line_model": "v7",
       "route_end_mode": "turnaround",
       "enable_sprint": true,
       "sunrise": "07:00",
       "sunset": "16:00",
       "record_harvest": true,
-      "align_camera": true
+      "align_camera": true,
+      "knock_sound_gate": false,
+      "knock_silence_seconds": 6.0
     },
     "timeout": 7200000
   },
@@ -363,6 +365,7 @@
       "sunrise": "07:00",
       "sunset": "16:00",
       "pickup_hold_s": 1.0,
+      "auto_pickup": true,
       "auto_eat": true,
       "align_camera": true,
       "max_trees": 0
