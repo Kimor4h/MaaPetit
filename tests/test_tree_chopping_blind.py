@@ -50,6 +50,7 @@ def test_blind_chop_and_stop():
         assert [c.kwargs['forced_tree_dir'] for c in chop.call_args_list] == ['east', 'west']
         assert chop.call_args.kwargs['face_seconds'] == 0.02
         assert chop.call_args.kwargs['face_wait_s'] == 0.5
+        assert chop.call_args.kwargs['pickup_hold_s'] == 1.0
         assert chop.call_args.kwargs['chop_hold_s'] == 3.2
         assert pulse.call_args.args[1:] == ('backward', 0.02)
         assert rt.hold_key.call_args.args == ('backward', 0.48)
@@ -153,6 +154,21 @@ def test_measure_translation_excludes_player(dy):
     assert 'px' not in _background_shift(np.zeros_like(frame), moved)
 
 
+@pytest.mark.parametrize('exhausted', [True, False])
+def test_disabled_pickup_skips_wait_and_both_holds_but_checks_vitality(exhausted):
+    runtime = Mock(stopped=False)
+    detector = Mock(ready=True)
+    frames = []
+    with (patch.object(tc, '_hold_binding_timed') as hold,
+          patch.object(tc, '_has_vitality_exhausted_toast', return_value=exhausted)):
+        result = tc._pickup_after_chop(runtime, Mock(), detector, None, 2, 'east', wait_s=5, on_pickup_frame=frames.append)
+    assert result == ('vitality_exhausted' if exhausted else 'ok', 2, 'east')
+    hold.assert_not_called()
+    detector.detect.assert_not_called()
+    runtime.sleep.assert_not_called()
+    assert frames == ([] if exhausted else [runtime.capture.return_value])
+
+
 def test_pickup_probe_uses_last_existing_capture():
     runtime = Mock(stopped=False)
     runtime.capture.side_effect = ['first', 'second']
@@ -165,12 +181,13 @@ def test_pickup_probe_uses_last_existing_capture():
 
 
 @pytest.mark.parametrize('wait_ms', [0, 350, 500, 2000])
-def test_every_lane_turn_waits_before_walking(wait_ms):
+@pytest.mark.parametrize('auto_pickup', [True, False])
+def test_every_lane_turn_waits_before_walking(wait_ms, auto_pickup):
     rt = Mock(stopped=False, display_profile=tc.Runtime.display_profile)
     events = []
     rt.sleep.side_effect = lambda seconds: events.append(('wait', seconds))
     rt.hold_key.side_effect = lambda key, duration: events.append(('walk', key, duration)) or True
-    layout = BlindLayout.parse({'rows': 2, 'columns': 3, 'turn_wait_ms': str(wait_ms)})
+    layout = BlindLayout.parse({'rows': 2, 'columns': 3, 'turn_wait_ms': str(wait_ms), 'auto_pickup': auto_pickup})
     with (patch.object(tc, 'ensure_axe_equipped', return_value=True), patch.object(tc, '_ensure_walk_mode'),
           patch.object(tc, '_hold_binding_timed', side_effect=lambda _, k, s: events.append(('turn', k, s))),
           patch.object(tc, '_has_vitality_exhausted_toast', return_value=False),
@@ -178,6 +195,7 @@ def test_every_lane_turn_waits_before_walking(wait_ms):
         assert run_blind_tree_route(rt, layout)
     assert chop.call_count == 6
     assert chop.call_args.kwargs['face_wait_s'] == 0.5
+    assert chop.call_args.kwargs['pickup_hold_s'] == (1.0 if auto_pickup else None)
     turns = [i for i, event in enumerate(events) if event[0] == 'turn']
     assert len(turns) == 10
     for i in turns:
@@ -237,10 +255,16 @@ def test_blind_task_defaults_match_runtime():
     assert params['route_style'] == options['TreeChopping_Route']['default_case'] == tc.DEFAULT_ROUTE_STYLE == 'line'
     assert params['chop_hold_s'] == float(options['TreeChopping_ChopHold']['inputs'][0]['default']) == 3.5
     assert config['task'][0]['option'] == ['TreeChopping_Route']
+    switch = options['TreeChopping_AutoPickup']
+    assert switch['type'] == 'switch' and switch['default_case'] == 'Yes'
+    assert params['auto_pickup'] is BlindLayout.parse({}).auto_pickup is True
+    assert {c['name']: c['pipeline_override']['MaaPetit_TreeChopping']['custom_action_param']
+            for c in switch['cases']} == {'Yes': {'auto_pickup': True}, 'No': {'auto_pickup': False}}
     assert not {'TreeChopping_BlindEntry', 'TreeChopping_BlindTaps', 'TreeChopping_BlindAutoEat'}.intersection(options)
     for case in options['TreeChopping_Route']['cases']:
         children = set(case['option'])
         assert 'TreeChopping_AutoEat' in children
+        assert ('TreeChopping_AutoPickup' in children) == (case['name'] in ('line', 'low_angle_backward', 'blind'))
         assert ('TreeChopping_ChopHold' in children) == (case['name'] in ('line', 'low_angle_backward'))
         assert ('TreeChopping_BlindChopHold' in children) == (case['name'] == 'blind')
     assert options['TreeChopping_BlindChopHold']['inputs'][0]['default'] == '1.5'

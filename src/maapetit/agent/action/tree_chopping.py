@@ -497,8 +497,13 @@ def chop_plan_zh(chop_hits: int, chop_interval_s: float, chop_hold_s: float) -> 
     return f"每棵挥斧 {max(1, int(chop_hits))} 次，间隔 {float(chop_interval_s):.1f}s"
 
 
-def chop_done_zh(chop_hits: int, chop_hold_s: float) -> str:
-    return f"长按挥斧 {float(chop_hold_s):.1f}s" if chop_hold_s > 0.0 else f"挥斧 {max(1, int(chop_hits))} 次"
+def pickup_plan_zh(pickup_hold_s: float | None) -> str:
+    return "自动拾取已关闭" if pickup_hold_s is None else f"长按拾取 {pickup_hold_s:.1f}s"
+
+
+def chop_done_zh(chop_hits: int, chop_hold_s: float, pickup_hold_s: float | None) -> str:
+    swing = f"长按挥斧 {chop_hold_s:.1f}s" if chop_hold_s > 0.0 else f"挥斧 {max(1, int(chop_hits))} 次"
+    return swing if pickup_hold_s is None else f"{swing} + 长按拾取"
 
 
 def _has_vitality_exhausted_toast(runtime: Runtime, frame: Frame | None) -> bool:
@@ -683,7 +688,7 @@ def _execute_chop_and_pickup(
     on_pickup_frame: Callable[[Frame], None] | None = None,
     chop_hits: int,
     chop_interval_s: float,
-    pickup_hold_s: float,
+    pickup_hold_s: float | None,
     auto_eat: bool,
     empty_tile_probe: Callable[[Frame], bool] | None = None,
     chop_hold_s: float = 0.0,
@@ -821,26 +826,29 @@ def _pickup_after_chop(
     runtime: Runtime,
     adapter: ForegroundInput,
     pickup_detector: PickupDetector | None,
-    pickup_hold_s: float,
+    pickup_hold_s: float | None,
     eaten_total: int,
     tree_dir: str,
     *,
     wait_s: float = 0.22,
     on_pickup_frame: Callable[[Frame], None] | None = None,
 ) -> tuple[str, int, str]:
-    """Hold `F` for the fallen tree's logs (twice while a pickup prompt still shows)."""
-    runtime.sleep(wait_s)
+    """A disabled pickup still needs the post-swing vitality check and blind route frame."""
+    if pickup_hold_s is not None:
+        runtime.sleep(wait_s)
     if runtime.stopped:
         return ("stopped", eaten_total, tree_dir)
-    _hold_binding_timed(adapter, "interact", max(0.20, float(pickup_hold_s)))
-    runtime.sleep(0.14)
+    if pickup_hold_s is not None:
+        _hold_binding_timed(adapter, "interact", max(0.20, pickup_hold_s))
+        runtime.sleep(0.14)
 
     post_frame = runtime.capture()
     if _has_vitality_exhausted_toast(runtime, post_frame):
         return ("vitality_exhausted", eaten_total, tree_dir)
 
     if (
-        post_frame is not None
+        pickup_hold_s is not None
+        and post_frame is not None
         and pickup_detector is not None
         and pickup_detector.ready
         and pickup_detector.detect(post_frame, runtime=runtime) is not None
@@ -1397,7 +1405,7 @@ def _execute_side_spur_chop_transaction(
     initial_frame: Frame,
     chop_hits: int,
     chop_interval_s: float,
-    pickup_hold_s: float,
+    pickup_hold_s: float | None,
     auto_eat: bool,
     walk_speed_px_s: float = WALK_SPEED_INIT_PX_S,
     chop_hold_s: float = 0.0,
@@ -1598,7 +1606,7 @@ def _run_tree_chopping_route(
     chop_hits: int = DEFAULT_CHOP_HITS,
     chop_interval_s: float = DEFAULT_CHOP_INTERVAL_S,
     chop_hold_s: float = 0.0,
-    pickup_hold_s: float = DEFAULT_PICKUP_HOLD_S,
+    pickup_hold_s: float | None = DEFAULT_PICKUP_HOLD_S,
     walk_step_s: float = DEFAULT_WALK_STEP_S,
     auto_eat: bool = True,
     align_camera: bool = True,
@@ -1617,9 +1625,9 @@ def _run_tree_chopping_route(
         else food_vision
     )
     scale_fn = lambda: getattr(runtime, "capture_horizontal_scale", 1.0)  # noqa: E731
-    p_detector = (
-        PickupDetector(horizontal_scale_fn=scale_fn) if pickup_detector is None else pickup_detector
-    )
+    p_detector = pickup_detector
+    if p_detector is None and pickup_hold_s is not None:
+        p_detector = PickupDetector(horizontal_scale_fn=scale_fn)
     d_detector = (
         DialogueDetector(
             horizontal_scale_fn=scale_fn,
@@ -1700,7 +1708,7 @@ def _run_tree_chopping_route(
 
         runtime.log(
             f"自动砍树已启动（地砖方案：{preset.label_zh}，{chop_plan_zh(chop_hits, chop_interval_s, chop_hold_s)}，"
-            f"长按拾取 {float(pickup_hold_s):.1f}s）。"
+            f"{pickup_plan_zh(pickup_hold_s)}）。"
         )
         lighting = None if calibration is None else calibration.lighting
         if lighting is not None:
@@ -1981,7 +1989,7 @@ def _run_tree_chopping_route(
                     else _ChopMemory(pred_dx=0.0, pred_dy=0.0)
                 )
                 last_tree_step = grid_steps
-                runtime.log(f"已完成第 {trees_chopped} 处砍树点（朝向 {tree_dir} {chop_done_zh(chop_hits, chop_hold_s)} + 长按拾取）。")
+                runtime.log(f"已完成第 {trees_chopped} 处砍树点（朝向 {tree_dir} {chop_done_zh(chop_hits, chop_hold_s, pickup_hold_s)}）。")
                 finished = _finish_tree(outcome)
                 if finished is not None:
                     return finished
@@ -2053,7 +2061,7 @@ def _run_tree_chopping_route(
                     continue
                 last_tree_step = grid_steps
                 runtime.log(
-                    f"已完成第 {trees_chopped} 处砍树点（{side_zh} 进站{chop_done_zh(chop_hits, chop_hold_s)} + 长按拾取）。"
+                    f"已完成第 {trees_chopped} 处砍树点（{side_zh} 进站{chop_done_zh(chop_hits, chop_hold_s, pickup_hold_s)}）。"
                 )
                 finished = _finish_tree(outcome)
                 if finished is not None:
@@ -2362,6 +2370,11 @@ class TreeChoppingAction(CustomAction):
                 runtime.log(f"盲砍配置错误：{err}")
                 return False
             return run_blind_tree_route(runtime, layout)
+        auto_pickup = params.get("auto_pickup", True)
+        if not isinstance(auto_pickup, bool):
+            runtime.log("请核对自动拾取设置。")
+            return False
+        pickup_hold_s = max(0.20, float(params.get("pickup_hold_s", DEFAULT_PICKUP_HOLD_S))) if auto_pickup else None
         if route_style == ROUTE_STYLE_LOW_ANGLE_BACKWARD:
             from .tree_chopping_low_angle import (
                 parse_low_angle_pitch_u,
@@ -2369,7 +2382,6 @@ class TreeChoppingAction(CustomAction):
             )
 
             chop_hold_s = _parse_chop_hold_s(params.get("chop_hold_s"))
-            pickup_hold_s = max(0.20, float(params.get("pickup_hold_s", DEFAULT_PICKUP_HOLD_S)))
             walk_step_s = max(0.08, float(params.get("walk_step_s", DEFAULT_WALK_STEP_S)))
             auto_eat = bool(params.get("auto_eat", True))
             max_trees = max(0, int(params.get("max_trees", DEFAULT_MAX_TREES)))
@@ -2453,7 +2465,6 @@ class TreeChoppingAction(CustomAction):
                 "line_walk": line_walk,
                 "tree_side": "right" if str(params.get("tree_side") or "").strip().lower() == "right" else "left",
             }
-        pickup_hold_s = max(0.20, float(params.get("pickup_hold_s", DEFAULT_PICKUP_HOLD_S)))
         walk_step_s = max(0.08, float(params.get("walk_step_s", DEFAULT_WALK_STEP_S)))
         auto_eat = bool(params.get("auto_eat", True))
         align_camera = bool(params.get("align_camera", True))

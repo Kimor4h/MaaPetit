@@ -180,6 +180,7 @@ describe('restoring saved tree routes', () => {
     const values = initializeAllOptionValues(tree.task[0].option, tree.option, {
       TreeChopping_Route: { type: 'select', caseName: 'orchard_select' },
       TreeChopping_OrchardHeading: { type: 'select', caseName: 'south' },
+      TreeChopping_AutoPickup: { type: 'switch', value: false },
       TreeChopping_AutoEat: { type: 'switch', value: false },
     });
     const task = { ...makeTask(values), taskName: 'tree_chopping' };
@@ -197,6 +198,25 @@ describe('restoring saved tree routes', () => {
     values.TreeChopping_Route = { type: 'select', caseName: 'line' };
     expect(errors()).toEqual([]);
     expect(params().orchard_code).toBeUndefined();
+  });
+
+  it.each(['line', 'low_angle_backward', 'blind'])('restores auto pickup on %s', (route) => {
+    for (const saved of [undefined, false, true]) {
+      const values: SelectedTask['optionValues'] = {
+        TreeChopping_Route: { type: 'select', caseName: route },
+      };
+      if (saved !== undefined) values.TreeChopping_AutoPickup = { type: 'switch', value: saved };
+      const options = initializeAllOptionValues(tree.task[0].option, tree.option, values);
+      expect(options.TreeChopping_AutoPickup).toEqual({ type: 'switch', value: saved ?? true });
+      const task = { ...makeTask(options), taskName: 'tree_chopping' };
+      const overrides = JSON.parse(generateTaskPipelineOverride(task, project, 'petit_windows', 'default'));
+      expect(overrides.at(-1).MaaPetit_TreeChopping.custom_action_param).toMatchObject({
+        route_style: route, auto_pickup: saved ?? true, auto_eat: true,
+      });
+      options.TreeChopping_Route = { type: 'select', caseName: 'orchard_select' };
+      const orchard = JSON.parse(generateTaskPipelineOverride(task, project, 'petit_windows', 'default'));
+      expect(orchard.at(-1).MaaPetit_TreeChopping.custom_action_param).not.toHaveProperty('auto_pickup');
+    }
   });
 
   it.each([undefined, false, true])('shares TreeChopping_AutoEat on the blind route: %s', (saved) => {

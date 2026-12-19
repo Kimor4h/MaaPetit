@@ -365,6 +365,7 @@
       "sunrise": "07:00",
       "sunset": "16:00",
       "pickup_hold_s": 1.0,
+      "auto_pickup": true,
       "auto_eat": true,
       "align_camera": true,
       "max_trees": 0

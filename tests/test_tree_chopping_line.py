@@ -823,6 +823,15 @@ class LineRouteLoopTests(unittest.TestCase):
                 max_steps_without_tree=200, **kwargs,
             )
 
+    def test_disabling_pickup_still_visits_every_spur_and_returns_to_the_line(self) -> None:
+        world = _line_world(_straight_route(), _SPURS)
+        records = _install_swing_recorder(world)
+        res = self._run_held(world, pickup_hold_s=None)
+        self._assert_done(res, world, 5, (0, -9))
+        _assert_each_spur_chopped_once_facing_it(self, records, _SPURS, chop_hits=4)
+        self.assertEqual(world.interact_holds, [])
+        self.assertFalse(any("长按拾取" in m for m in world.logs))
+
     def test_one_long_press_gives_every_tree_four_swings(self) -> None:
         world = _line_world(_straight_route(), _SPURS)
         records = _install_swing_recorder(world)
@@ -936,7 +945,7 @@ class SunHoursOptionTests(unittest.TestCase):
         cases = {c["name"]: c for c in task_cfg["option"]["TreeChopping_Route"]["cases"]}
         self.assertEqual(
             cases["line"]["option"],
-            ["TreeChopping_LineWalk", "TreeChopping_ChopHold", "TreeChopping_AutoEat"],
+            ["TreeChopping_LineWalk", "TreeChopping_ChopHold", "TreeChopping_AutoPickup", "TreeChopping_AutoEat"],
         )
         # The daylight hours only apply to the forward walk.
         walk = {c["name"]: c for c in task_cfg["option"]["TreeChopping_LineWalk"]["cases"]}
