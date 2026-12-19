@@ -205,6 +205,40 @@ fn pump_messages() {
     }
 }
 
+// Hidden game helpers and windows on another monitor cannot cover the game.
+// Using them as insertion points can fail with ERROR_ACCESS_DENIED when they
+// belong to an elevated process.
+fn visible_above(game: HWND) -> Result<Option<HWND>> {
+    let mut area = RECT::default();
+    // SAFETY: The destination is a local RECT, and the game may close at any time.
+    unsafe { GetWindowRect(game, &mut area)? };
+    let mut current = game;
+    // Bound the walk in case the Z order changes under us.
+    for _ in 0..512 {
+        // SAFETY: These window queries accept handles from other processes.
+        unsafe {
+            let Ok(next) = GetWindow(current, GW_HWNDPREV) else {
+                return Ok(None);
+            };
+            let mut rect = RECT::default();
+            if IsWindowVisible(next).as_bool()
+                && !IsIconic(next).as_bool()
+                && GetWindowRect(next, &mut rect).is_ok()
+                && rect.left < area.right
+                && rect.right > area.left
+                && rect.top < area.bottom
+                && rect.bottom > area.top
+            {
+                return Ok(Some(next));
+            }
+            current = next;
+        }
+    }
+    Err(windows::core::Error::from(
+        windows::Win32::Foundation::ERROR_RETRY.to_hresult(),
+    ))
+}
+
 struct Window {
     game: HWND,
     hwnd: HWND,
@@ -311,9 +345,14 @@ impl Window {
         unsafe {
             let topmost = |hwnd| GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
             let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+            // HWND_TOP can leave a non-activating popup behind the foreground
+            // game. While it has focus, raise only our cover. On focus loss
+            // immediately return to the game's own band and visible Z order.
+            let foreground = GetForegroundWindow() == self.game;
             let game_topmost = topmost(self.game);
-            if topmost(self.hwnd) != game_topmost {
-                let band = if game_topmost {
+            let cover_topmost = foreground || game_topmost;
+            if topmost(self.hwnd) != cover_topmost {
+                let band = if cover_topmost {
                     HWND_TOPMOST
                 } else {
                     HWND_NOTOPMOST
@@ -328,8 +367,10 @@ impl Window {
                     flags | SWP_NOMOVE | SWP_NOSIZE,
                 )?;
             }
-            let above = GetWindow(self.game, GW_HWNDPREV).ok();
-            let in_place = above == Some(self.hwnd);
+            // A topmost cover already sits above a normal foreground game.
+            // Do not reorder unrelated topmost windows in this case.
+            let above = visible_above(self.game)?;
+            let in_place = (foreground && !game_topmost) || above == Some(self.hwnd);
             if in_place && self.bounds == Some(bounds) && IsWindowVisible(self.hwnd).as_bool() {
                 return Ok(());
             }
@@ -450,7 +491,7 @@ mod tests {
             mask.sync(target, now)?;
             let bar = mask.window.as_ref().unwrap().hwnd;
             assert!(GetWindow(bar, GW_OWNER).is_err());
-            assert_eq!(GetWindow(game, GW_HWNDPREV)?, bar);
+            assert_eq!(visible_above(game)?, Some(bar));
             let styles = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             assert_eq!(GetWindowLongW(bar, GWL_EXSTYLE) as u32 & styles.0, styles.0);
             for (width, height, w, h) in [
@@ -499,6 +540,8 @@ mod tests {
                 None,
                 None,
             )?;
+            // A hidden helper inserted between the game and its cover must
+            // not become the anchor or cause a redundant Z-order change.
             SetWindowPos(
                 other,
                 Some(bar),
@@ -506,11 +549,39 @@ mod tests {
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )?;
+            assert_eq!(GetWindow(game, GW_HWNDPREV)?, other);
+            mask.sync(target, now)?;
+            assert_eq!(GetWindow(game, GW_HWNDPREV)?, other);
+            assert_eq!(visible_above(game)?, Some(bar));
+            // A visible but disjoint window is also irrelevant to the cover.
+            SetWindowPos(
+                other,
+                Some(bar),
+                -18000,
+                -9000,
+                640,
+                480,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
             )?;
             mask.sync(target, now)?;
-            assert_eq!(GetWindow(game, GW_HWNDPREV)?, bar);
-            assert_eq!(GetWindow(bar, GW_HWNDPREV)?, other);
+            assert_eq!(GetWindow(game, GW_HWNDPREV)?, other);
+            assert_eq!(visible_above(game)?, Some(bar));
+            let mut cover_rect = RECT::default();
+            GetWindowRect(bar, &mut cover_rect)?;
+            SetWindowPos(
+                other,
+                Some(bar),
+                cover_rect.left,
+                cover_rect.top,
+                640,
+                480,
+                SWP_NOACTIVATE,
+            )?;
+            mask.sync(target, now)?;
+            assert_eq!(visible_above(game)?, Some(bar));
+            assert_eq!(visible_above(bar)?, Some(other));
             DestroyWindow(other)?;
             for band in [HWND_TOPMOST, HWND_NOTOPMOST] {
                 SetWindowPos(
@@ -529,7 +600,7 @@ mod tests {
                     GetWindowLongW(bar, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0,
                     GetWindowLongW(game, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0
                 );
-                assert_eq!(GetWindow(game, GW_HWNDPREV)?, bar);
+                assert_eq!(visible_above(game)?, Some(bar));
             }
 
             let _ = ShowWindow(game, SW_SHOWMINNOACTIVE);
