@@ -367,9 +367,12 @@
       "type": "input",
       "label": "$option.AutoCook_CustomRounds.label",
       "description": "$option.AutoCook_CustomRounds.description",
+      "min_filled": 1,
+      "min_filled_msg": "$option.AutoCook_CustomRounds.input.rounds.pattern_msg",
       "inputs": [
         {
           "name": "rounds",
+          "label": "$option.AutoCook_CustomRounds.label",
           "default": "1",
           "pipeline_type": "int",
           "verify": "^[1-9][0-9]{0,2}$",

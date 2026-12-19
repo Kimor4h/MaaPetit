@@ -1065,6 +1065,9 @@ class TestCookingVision(unittest.TestCase):
         self.assertEqual(cases["custom"]["option"], ["AutoCook_CustomRounds"])
         custom = options["AutoCook_CustomRounds"]
         field, = custom["inputs"]
+        self.assertEqual(custom.get("min_filled"), 1)
+        self.assertEqual(custom["min_filled_msg"], field["pattern_msg"])
+        self.assertEqual(field["label"], custom["label"])
         self.assertEqual(field["pipeline_type"], "int")
         params = custom["pipeline_override"]["MaaPetit_AutoCook"]["custom_action_param"]
         self.assertEqual(params, {"max_rounds": "{" + field["name"] + "}"})
