@@ -29,6 +29,7 @@ GAME_CLASSES = ("UnityWndClass", "UnrealWindow")
 GAME_TITLE_PATTERN = re.compile(r"\s*(Petit\s*Planet|星布谷地)\s*")
 LAUNCHER_EXECUTABLES = {"hyp.exe", "launcher.exe"}
 HYP_GAME_BIZ = "hyg_cn"
+HYP_REGISTRY = r"Software\miHoYo\HYP"
 
 
 def save_record(record):
@@ -185,6 +186,82 @@ def game_window():
     return found[0] if found else None
 
 
+def _read_registry_folder(subkey, name):
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey) as key:
+            raw, kind = winreg.QueryValueEx(key, name)
+        if not isinstance(raw, str) or "\0" in raw:
+            return None
+        if kind == winreg.REG_EXPAND_SZ:
+            raw = winreg.ExpandEnvironmentStrings(raw)
+    except OSError:
+        return None
+    folder = Path(raw.strip().strip('"'))
+    return folder if folder.is_absolute() and folder != folder.parent else None
+
+
+def _hyp_registry_keys():
+    import winreg
+
+    # Keep the original key available even if enumeration is denied.
+    keys = {"1_1"}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, HYP_REGISTRY) as root:
+            for index in range(winreg.QueryInfoKey(root)[0]):
+                try:
+                    keys.add(winreg.EnumKey(root, index))
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    # Stable tie-break only. The key names need not represent version numbers.
+    return sorted(keys, key=lambda name: (name != "1_1", name))
+
+
+def _nearby_launchers(folder):
+    # Support <launcher>/games/PetitPlanet Game without climbing to the drive root.
+    for base in (folder, folder.parent, folder.parent.parent):
+        if base != base.parent:
+            yield base / "launcher.exe"
+
+
+def _windows_launcher_candidates():
+    incomplete = []
+    unassociated = []
+    installed_games = []
+    incomplete_games = []
+    for key in _hyp_registry_keys():
+        subkey = rf"{HYP_REGISTRY}\{key}"
+        install = _read_registry_folder(subkey, "InstallPath")
+        game = _read_registry_folder(rf"{subkey}\{HYP_GAME_BIZ}", "GameInstallPath")
+        try:
+            if game and game.is_dir():
+                if any((game / name).is_file() for name in PROGRAMS):
+                    installed_games.append(game)
+                    if install:
+                        yield install / "launcher.exe"
+                else:
+                    incomplete_games.append(game)
+                    if install:
+                        incomplete.append(install / "launcher.exe")
+                continue
+        except OSError:
+            pass
+        if install:
+            unassociated.append(install / "launcher.exe")
+
+    # A game library can contain unrelated launchers. Exhaust explicit paths first.
+    yield from incomplete
+    yield from unassociated
+    for game in installed_games + incomplete_games:
+        yield from _nearby_launchers(game)
+    legacy = _read_registry_folder(r"Software\PetitPlanet Launcher", "")
+    if legacy:
+        yield from _nearby_launchers(legacy)
+
+
 def resolve_program(value):
     """Accept the official miHoYo Launcher (HoYoPlay), or locate it from PetitPlanet.exe."""
     if sys.platform == "darwin":
@@ -201,24 +278,16 @@ def resolve_program(value):
                     if candidate.is_file():
                         return candidate
         raise ValueError("请选择米哈游官方启动器 launcher.exe（或游戏目录内的 PetitPlanet.exe）。")
-    import winreg
-    for subkey, value_name in (
-        (r"Software\miHoYo\HYP\1_1", "InstallPath"),
-        (r"Software\miHoYo\HYP\1_1\hyg_cn", "GameInstallPath"),
-        (r"Software\PetitPlanet Launcher", ""),
-    ):
+    seen = set()
+    for candidate in _windows_launcher_candidates():
+        if candidate in seen:
+            continue
+        seen.add(candidate)
         try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey) as key:
-                raw = winreg.QueryValueEx(key, value_name)[0]
-                if not raw:
-                    continue
-                folder = Path(raw)
-                for base in (folder, *folder.parents):
-                    candidate = base / "launcher.exe"
-                    if candidate.is_file():
-                        return candidate.resolve()
+            if candidate.is_file():
+                return candidate.resolve()
         except OSError:
-            pass
+            continue
     config_path = Path(os.environ.get("LOCALAPPDATA", "")) / "PetitPlanet Launcher/config.ini"
     config = configparser.ConfigParser(interpolation=None)
     if config_path.is_file():
@@ -227,6 +296,8 @@ def resolve_program(value):
         if directory:
             folder = Path(directory)
             for base in (folder, folder.parent):
+                if base == base.parent:
+                    continue
                 candidate = base / "launcher.exe"
                 if candidate.is_file():
                     return candidate.resolve()
