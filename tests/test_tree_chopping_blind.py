@@ -50,7 +50,7 @@ def test_blind_chop_and_stop():
         assert [c.kwargs['forced_tree_dir'] for c in chop.call_args_list] == ['east', 'west']
         assert chop.call_args.kwargs['face_seconds'] == 0.02
         assert chop.call_args.kwargs['face_wait_s'] == 0.5
-        assert chop.call_args.kwargs['pickup_hold_s'] is None
+        assert chop.call_args.kwargs['pickup_hold_s'] == 1.0
         assert chop.call_args.kwargs['chop_hold_s'] == 3.2
         assert pulse.call_args.args[1:] == ('backward', 0.02)
         assert rt.hold_key.call_args.args == ('backward', 0.48)
@@ -256,8 +256,8 @@ def test_blind_task_defaults_match_runtime():
     assert params['chop_hold_s'] == float(options['TreeChopping_ChopHold']['inputs'][0]['default']) == 3.5
     assert config['task'][0]['option'] == ['TreeChopping_Route']
     switch = options['TreeChopping_AutoPickup']
-    assert switch['type'] == 'switch' and switch['default_case'] == 'No'
-    assert params['auto_pickup'] is BlindLayout.parse({}).auto_pickup is False
+    assert switch['type'] == 'switch' and switch['default_case'] == 'Yes'
+    assert params['auto_pickup'] is BlindLayout.parse({}).auto_pickup is True
     assert {c['name']: c['pipeline_override']['MaaPetit_TreeChopping']['custom_action_param']
             for c in switch['cases']} == {'Yes': {'auto_pickup': True}, 'No': {'auto_pickup': False}}
     assert not {'TreeChopping_BlindEntry', 'TreeChopping_BlindTaps', 'TreeChopping_BlindAutoEat'}.intersection(options)

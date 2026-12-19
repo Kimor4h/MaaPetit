@@ -504,7 +504,7 @@ def _execute_side_chop(
     auto_eat: bool,
     dialogue_detector: DialogueDetector | None,
 ) -> tuple[str, int, LowAngleRouteView | None]:
-    """Align row -> step onto chop tile -> hold axe exact duration -> optional `F` pickup -> return to road."""
+    """Align row -> step onto chop tile -> hold axe exact duration -> hold `F` pickup -> return to road."""
     step_out = "left" if tile.side == "left" else "right"
     step_back = "right" if tile.side == "left" else "left"
     cur_tile = tile
@@ -604,7 +604,7 @@ def run_low_angle_backward_route(
     *,
     pitch_u: float = DEFAULT_LOWANGLE_PITCH_U,
     chop_hold_s: float = tc.DEFAULT_CHOP_HOLD_S,
-    pickup_hold_s: float | None = None,
+    pickup_hold_s: float | None = tc.DEFAULT_PICKUP_HOLD_S,
     walk_step_s: float = tc.DEFAULT_WALK_STEP_S,
     auto_eat: bool = True,
     max_trees: int = tc.DEFAULT_MAX_TREES,

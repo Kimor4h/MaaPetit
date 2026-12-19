@@ -43,7 +43,7 @@ class BlindLayout:
     pickup_wait_ms: int = 1000
     chop_hold_s: float = 1.5
     auto_eat: bool = True
-    auto_pickup: bool = False
+    auto_pickup: bool = True
 
     @classmethod
     def parse(cls, params: Mapping[str, object]) -> BlindLayout:

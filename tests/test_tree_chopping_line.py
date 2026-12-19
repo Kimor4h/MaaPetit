@@ -542,7 +542,6 @@ class LineRouteLoopTests(unittest.TestCase):
                 route_style="line",
                 line_detector="cv",
                 chop_hits=3,
-                pickup_hold_s=1.0,
                 walk_step_s=0.22,
                 max_steps_without_tree=max_steps_without_tree,
             )
@@ -824,10 +823,10 @@ class LineRouteLoopTests(unittest.TestCase):
                 max_steps_without_tree=200, **kwargs,
             )
 
-    def test_default_skips_pickup_visits_every_spur_and_returns_to_the_line(self) -> None:
+    def test_disabling_pickup_still_visits_every_spur_and_returns_to_the_line(self) -> None:
         world = _line_world(_straight_route(), _SPURS)
         records = _install_swing_recorder(world)
-        res = self._run_held(world)
+        res = self._run_held(world, pickup_hold_s=None)
         self._assert_done(res, world, 5, (0, -9))
         _assert_each_spur_chopped_once_facing_it(self, records, _SPURS, chop_hits=4)
         self.assertEqual(world.interact_holds, [])

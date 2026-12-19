@@ -8,7 +8,7 @@ placed right against each trunk between the road and the tree (either side of th
    screen (`W` = forward along the road).
 2. Walks `W` along the road; whenever an unchopped chop spur sits beside the current row, aligns the row,
    steps `A` (left) / `D` (right) onto it (the trunk behind it stops any overshoot), swings `chop_hits`
-   times, optionally holds `F` to pick up, and steps back onto the road.
+   times, holds `F` to pick up, and steps back onto the road.
 3. Every chopped tile is tracked on screen (and re-mapped across corner camera turns) so it is never
    chopped twice.
 4. At a 90-deg road corner, rotates the camera ±90 deg so the new leg runs up again; stops at the road's
@@ -693,7 +693,7 @@ def _execute_chop_and_pickup(
     empty_tile_probe: Callable[[Frame], bool] | None = None,
     chop_hold_s: float = 0.0,
 ) -> tuple[str, int, str]:
-    """Face the adjacent cardinal tree direction (`W` by default on North spurs), chop, and optionally hold `F`.
+    """Face the adjacent cardinal tree direction (`W` by default on North spurs), chop, and hold `F`.
 
     `chop_hold_s > 0`: hold the attack button that long (swings repeat while it is held); a stamina drop
     mid-hold lets go, eats, and holds again for the time left plus one swing. Otherwise `chop_hits` taps
@@ -1606,7 +1606,7 @@ def _run_tree_chopping_route(
     chop_hits: int = DEFAULT_CHOP_HITS,
     chop_interval_s: float = DEFAULT_CHOP_INTERVAL_S,
     chop_hold_s: float = 0.0,
-    pickup_hold_s: float | None = None,
+    pickup_hold_s: float | None = DEFAULT_PICKUP_HOLD_S,
     walk_step_s: float = DEFAULT_WALK_STEP_S,
     auto_eat: bool = True,
     align_camera: bool = True,
@@ -2370,7 +2370,7 @@ class TreeChoppingAction(CustomAction):
                 runtime.log(f"盲砍配置错误：{err}")
                 return False
             return run_blind_tree_route(runtime, layout)
-        auto_pickup = params.get("auto_pickup", False)
+        auto_pickup = params.get("auto_pickup", True)
         if not isinstance(auto_pickup, bool):
             runtime.log("请核对自动拾取设置。")
             return False
