@@ -44,7 +44,7 @@ To interact with the window itself while click-through is on, **hold `Alt`** to 
 
 The bar lets clicks through, follows the game window as it moves or resizes, and hides when minimized. It stays briefly during handoff between Resident Assist and a queue, then disappears about 1.5 seconds after all tasks end.
 
-**Check the preview before streaming or sharing.** In-game screenshots, game capture and window capture can still show the UID. Exclusive fullscreen may hide the bar. Moving the window, switching tasks or reconnecting can briefly expose the UID. For continuous coverage, add a separate mask in your recording or streaming software.
+**Check the preview before streaming or sharing.** The bar is a separate desktop overlay. Capture the entire display to include it. In-game screenshots and OBS Game Capture or Window Capture can still show the UID. Exclusive fullscreen may hide the bar. Moving the window, switching tasks or reconnecting can briefly expose the UID. For continuous coverage, add a separate mask in your recording or streaming software.
 
 ## Game Keybinds & Global Hotkeys
 

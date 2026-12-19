@@ -6,9 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
-    core::{w, Result},
+    core::{w, Result, HRESULT},
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
         Graphics::Gdi::{ClientToScreen, GetStockObject, BLACK_BRUSH, HBRUSH},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -20,7 +21,7 @@ use windows::{
 
 const FRAME: Duration = Duration::from_millis(32);
 // Resident Assist checks for the end of a queue once a second. Keep the same
-// owned popup while it hands off the window or resumes after a short queue.
+// popup while it hands off the window or resumes after a short queue.
 const HANDOFF: Duration = Duration::from_millis(1500);
 
 fn enabled(config: &serde_json::Value) -> bool {
@@ -44,6 +45,7 @@ impl MaaState {
                 // SAFETY: DPI awareness and the message queue belong to this dedicated thread.
                 unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
                 let mut mask = Mask::default();
+                let mut last_error = None;
                 loop {
                     let Some(state) = state.upgrade() else { break };
                     let Some(config) = config.upgrade() else {
@@ -58,20 +60,37 @@ impl MaaState {
                     if !show {
                         delay = Duration::from_millis(200);
                         mask = Mask::default();
+                        last_error = None;
                     } else if let Err(error) = mask.sync(target, Instant::now()) {
                         delay = Duration::from_secs(1);
-                        log::warn!("Cannot display UID cover: {error}");
+                        if new_failure(&mut last_error, error.code()) {
+                            log::warn!("Cannot display UID cover: {error}");
+                        }
                         mask = Mask::default();
+                    } else if target != Target::Busy {
+                        last_error = None;
                     }
-                    pump_messages();
                     // Do not keep the host or its configuration lock file alive while asleep.
                     drop(state);
                     drop(config);
-                    if mask.window.is_some() || target != Target::Idle {
-                        if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(delay) {
+                    if mask.window.is_some() {
+                        // A window thread must service synchronous messages even between frames.
+                        // SAFETY: No kernel handles, only this thread's message queue.
+                        unsafe {
+                            MsgWaitForMultipleObjectsEx(
+                                None,
+                                FRAME.as_millis() as u32,
+                                QS_ALLINPUT,
+                                MWMO_INPUTAVAILABLE,
+                            );
+                        }
+                        pump_messages();
+                    } else if target == Target::Idle {
+                        if rx.recv().is_err() {
                             break;
                         }
-                    } else if rx.recv().is_err() {
+                    } else if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(delay)
+                    {
                         break;
                     }
                 }
@@ -117,6 +136,10 @@ impl MaaState {
     }
 }
 
+fn new_failure(previous: &mut Option<HRESULT>, code: HRESULT) -> bool {
+    previous.replace(code) != Some(code)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {
     Idle,
@@ -135,9 +158,9 @@ impl Mask {
     fn sync(&mut self, target: Target, now: Instant) -> Result<()> {
         match target {
             Target::Game(handle) => {
-                let owner = HWND(handle as _);
+                let game = HWND(handle as _);
                 // SAFETY: IsWindow accepts stale handles, including a game closed mid-run.
-                if !unsafe { IsWindow(Some(owner)) }.as_bool() {
+                if !unsafe { IsWindow(Some(game)) }.as_bool() {
                     self.window = None;
                     return Ok(());
                 }
@@ -145,9 +168,9 @@ impl Mask {
                 if self
                     .window
                     .as_ref()
-                    .is_none_or(|w| w.owner != owner || !w.alive())
+                    .is_none_or(|w| w.game != game || !w.alive())
                 {
-                    self.window = Some(Window::new(owner)?);
+                    self.window = Some(Window::new(game)?);
                 }
             }
             Target::Idle | Target::Preparing => {
@@ -183,7 +206,7 @@ fn pump_messages() {
 }
 
 struct Window {
-    owner: HWND,
+    game: HWND,
     hwnd: HWND,
     bounds: Option<(i32, i32, i32, i32)>,
 }
@@ -194,7 +217,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
 }
 
 impl Window {
-    fn new(owner: HWND) -> Result<Self> {
+    fn new(game: HWND) -> Result<Self> {
         const CLASS: windows::core::PCWSTR = w!("MaaPetitUidMask");
         static REGISTERED: LazyLock<Result<()>> = LazyLock::new(|| {
             // SAFETY: class name, default procedure and stock brush live for the whole process.
@@ -213,8 +236,8 @@ impl Window {
             Ok(())
         });
         REGISTERED.clone()?;
-        // SAFETY: All window operations run on the creating thread. An owned, non-topmost
-        // popup stays above the game without obscuring other applications.
+        // SAFETY: All operations run on the creating thread. Keep the popup unowned
+        // so Windows never attaches our input queue to the game's UI thread.
         unsafe {
             let hwnd = CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT,
@@ -225,13 +248,13 @@ impl Window {
                 0,
                 1,
                 1,
-                Some(owner),
+                None,
                 None,
                 Some(GetModuleHandleW(None)?.into()),
                 None,
             )?;
             let window = Self {
-                owner,
+                game,
                 hwnd,
                 bounds: None,
             };
@@ -241,31 +264,40 @@ impl Window {
     }
 
     fn alive(&self) -> bool {
-        // SAFETY: The system can destroy the owned popup when the game exits.
-        unsafe { IsWindow(Some(self.hwnd)).as_bool() && IsWindow(Some(self.owner)).as_bool() }
+        // SAFETY: Either handle may have become stale since the previous frame.
+        unsafe { IsWindow(Some(self.hwnd)).as_bool() && IsWindow(Some(self.game)).as_bool() }
     }
 
     fn position(&mut self) -> Result<()> {
         let mut area = RECT::default();
         let mut origin = POINT::default();
-        // SAFETY: The output buffers are local. Client coordinates are physical pixels.
-        let visible = unsafe {
-            !IsIconic(self.owner).as_bool()
-                && IsWindowVisible(self.owner).as_bool()
-                && GetClientRect(self.owner, &mut area).is_ok()
-                && ClientToScreen(self.owner, &mut origin).as_bool()
-        };
+        let mut cloaked = 0u32;
+        // SAFETY: Output buffers are local. Windows on other virtual desktops can
+        // still have WS_VISIBLE, so also check the compositor's visibility flag.
+        unsafe {
+            let _ = DwmGetWindowAttribute(
+                self.game,
+                DWMWA_CLOAKED,
+                (&raw mut cloaked).cast(),
+                size_of::<u32>() as u32,
+            );
+            if cloaked != 0
+                || IsIconic(self.game).as_bool()
+                || !IsWindowVisible(self.game).as_bool()
+            {
+                self.hide();
+                return Ok(());
+            }
+            GetClientRect(self.game, &mut area)?;
+            ClientToScreen(self.game, &mut origin).ok()?;
+        }
         let [x, y, right, bottom] = maapetit_telemetry::uid_mask_bounds(
             area.right.max(0) as u32,
             area.bottom.max(0) as u32,
         )
         .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_INVALIDARG))?;
-        if !visible || x >= right || y >= bottom {
-            if self.bounds.take().is_some() {
-                unsafe {
-                    let _ = ShowWindow(self.hwnd, SW_HIDE);
-                }
-            }
+        if x >= right || y >= bottom {
+            self.hide();
             return Ok(());
         }
         let bounds = (
@@ -274,27 +306,67 @@ impl Window {
             (right - x) as i32,
             (bottom - y) as i32,
         );
-        if self.bounds != Some(bounds) || !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
-            unsafe {
+        // SAFETY: Only reposition our own popup. Follow the game's place in the
+        // Z order even when Alt-Tab changes it without changing the client rectangle.
+        unsafe {
+            let topmost = |hwnd| GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+            let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+            let game_topmost = topmost(self.game);
+            if topmost(self.hwnd) != game_topmost {
+                let band = if game_topmost {
+                    HWND_TOPMOST
+                } else {
+                    HWND_NOTOPMOST
+                };
                 SetWindowPos(
                     self.hwnd,
-                    None,
-                    bounds.0,
-                    bounds.1,
-                    bounds.2,
-                    bounds.3,
-                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_SHOWWINDOW,
+                    Some(band),
+                    0,
+                    0,
+                    0,
+                    0,
+                    flags | SWP_NOMOVE | SWP_NOSIZE,
                 )?;
             }
+            let above = GetWindow(self.game, GW_HWNDPREV).ok();
+            let in_place = above == Some(self.hwnd);
+            if in_place && self.bounds == Some(bounds) && IsWindowVisible(self.hwnd).as_bool() {
+                return Ok(());
+            }
+            let mut flags = flags | SWP_SHOWWINDOW;
+            let after = if in_place {
+                flags |= SWP_NOZORDER;
+                None
+            } else {
+                // HWND_TOP keeps the popup in its own band when the adjacent
+                // window is topmost but the game is not.
+                Some(
+                    above
+                        .filter(|&h| topmost(h) == game_topmost)
+                        .unwrap_or(HWND_TOP),
+                )
+            };
+            SetWindowPos(
+                self.hwnd, after, bounds.0, bounds.1, bounds.2, bounds.3, flags,
+            )?;
             self.bounds = Some(bounds);
         }
         Ok(())
+    }
+
+    fn hide(&mut self) {
+        if self.bounds.take().is_some() {
+            // SAFETY: Called on the thread that created the window.
+            unsafe {
+                let _ = ShowWindow(self.hwnd, SW_HIDE);
+            }
+        }
     }
 }
 
 impl Drop for Window {
     fn drop(&mut self) {
-        // SAFETY: The owned popup is created and destroyed on the same thread.
+        // SAFETY: The popup is created and destroyed on the same thread.
         unsafe {
             let _ = DestroyWindow(self.hwnd);
         }
@@ -309,9 +381,7 @@ mod tests {
     #[test]
     fn task_setting_is_opt_out_even_for_existing_profiles() {
         assert!(enabled(&json!({})));
-        assert!(enabled(
-            &json!({"settings":{"exploration":{"AssistUidMask":false}}})
-        ));
+        assert!(enabled(&json!({"globalOptionValues": {}})));
         for value in [true, false] {
             assert_eq!(
                 enabled(
@@ -320,6 +390,17 @@ mod tests {
                 value
             );
         }
+    }
+
+    #[test]
+    fn repeated_failures_warn_only_on_change_or_after_recovery() {
+        use windows::Win32::Foundation::{E_ACCESSDENIED, E_INVALIDARG};
+        let mut previous = None;
+        assert!(new_failure(&mut previous, E_ACCESSDENIED));
+        assert!(!new_failure(&mut previous, E_ACCESSDENIED));
+        assert!(new_failure(&mut previous, E_INVALIDARG));
+        previous = None;
+        assert!(new_failure(&mut previous, E_INVALIDARG));
     }
 
     #[test]
@@ -368,7 +449,8 @@ mod tests {
             let target = Target::Game(game.0 as u64);
             mask.sync(target, now)?;
             let bar = mask.window.as_ref().unwrap().hwnd;
-            assert_eq!(GetWindow(bar, GW_OWNER)?, game);
+            assert!(GetWindow(bar, GW_OWNER).is_err());
+            assert_eq!(GetWindow(game, GW_HWNDPREV)?, bar);
             let styles = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             assert_eq!(GetWindowLongW(bar, GWL_EXSTYLE) as u32 & styles.0, styles.0);
             for (width, height, w, h) in [
@@ -402,6 +484,60 @@ mod tests {
                 );
                 assert!(IsWindowVisible(bar).as_bool());
             }
+            // Simulate another application moving between the popup and the game.
+            let other = CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!(""),
+                WS_POPUP,
+                -12000,
+                -9000,
+                640,
+                480,
+                None,
+                None,
+                None,
+                None,
+            )?;
+            SetWindowPos(
+                other,
+                Some(bar),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )?;
+            mask.sync(target, now)?;
+            assert_eq!(GetWindow(game, GW_HWNDPREV)?, bar);
+            assert_eq!(GetWindow(bar, GW_HWNDPREV)?, other);
+            DestroyWindow(other)?;
+            for band in [HWND_TOPMOST, HWND_NOTOPMOST] {
+                SetWindowPos(
+                    game,
+                    Some(band),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                )?;
+                mask.sync(target, now)?;
+                // Windows may decline to raise a background process. The mask
+                // must match the game's actual band, even when the request was ignored.
+                assert_eq!(
+                    GetWindowLongW(bar, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0,
+                    GetWindowLongW(game, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0
+                );
+                assert_eq!(GetWindow(game, GW_HWNDPREV)?, bar);
+            }
+
+            let _ = ShowWindow(game, SW_SHOWMINNOACTIVE);
+            mask.sync(target, now)?;
+            assert!(!IsWindowVisible(bar).as_bool());
+            let _ = ShowWindow(game, SW_SHOWNOACTIVATE);
+            mask.sync(target, now)?;
+            assert!(IsWindowVisible(bar).as_bool());
             let _ = ShowWindow(game, SW_HIDE);
             mask.sync(target, now)?;
             assert!(!IsWindowVisible(bar).as_bool());

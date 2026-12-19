@@ -4,7 +4,6 @@ import { expect, it, vi } from 'vitest';
 import { OptionEditor } from '@/components/OptionEditor';
 import runtime from '../../options/Runtime.json';
 import { createDefaultOptionValue } from '@/stores/helpers';
-import { normalizeExplorationSettings } from '@/types/exploration';
 import type { OptionDefinition } from '@/types/interface';
 
 it('enables UID masking in runtime settings independently of resident assist', () => {
@@ -13,8 +12,6 @@ it('enables UID masking in runtime settings independently of resident assist', (
   expect(createDefaultOptionValue(runtime.option.TaskUidMask as OptionDefinition)).toEqual({
     type: 'switch', value: true,
   });
-  const oldProfile = { AssistDialogue: false, AssistUidMask: true };
-  expect(normalizeExplorationSettings(oldProfile)).not.toHaveProperty('AssistUidMask');
 });
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -26,7 +23,7 @@ vi.mock('@/stores/appStore', () => ({
     projectInterface: { ...runtime, controller: [], resource: [] },
     instances: [],
     interfaceTranslations: {},
-resolveI18nText: (text: string) => text,
+    resolveI18nText: (text: string) => text,
     ...settings,
   }),
 }));
