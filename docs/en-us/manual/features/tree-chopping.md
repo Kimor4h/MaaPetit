@@ -1,6 +1,6 @@
 # Auto Tree Chopping
 
-**Auto Pickup** is on by default for the white-line route (including sideways walking), the low-angle backward route and the blind route. Turn it off to skip individual pickups, then use Planet Construction to collect the drops in bulk. Map selection always picks up wood and verifies receipts, so this switch is hidden on that route.
+**Auto Pickup** is off by default for the white-line route (including sideways walking), the low-angle backward route and the blind route. Use Planet Construction to collect the wood in bulk after the run, or enable **Auto Pickup** to collect wood at each tree. Map selection always picks up wood and verifies receipts, so this switch is hidden on that route.
 
 ## Map selection (experimental)
 
@@ -32,7 +32,7 @@ For dense-canopy groves where top-down cameras are easily blocked by tree crowns
 
 ## White-line route
 
-Walks forward along a soil road printed with a white line, chops the trees on both sides one by one and picks up the logs, then stops at the end of the line. The line is read the same way by day and at night, with no color settings. Lay out the road and trees as described below and the task will run cleanly.
+Walks forward along a soil road printed with a white line, chops the trees on both sides one by one, then stops at the end of the line. The line is read the same way by day and at night, with no color settings. Lay out the road and trees as described below and the task will run cleanly.
 
 > [!IMPORTANT]
 > Each row reads, from left to right: **shrub → tree → chopping spot → white-line road → chopping spot → tree → shrub** (one side only is fine too). The road is one tile wide and unbroken; chopping spots sit against the road; trees sit against the chopping spots; three shrubs go behind each tree (or dig a water channel there instead).
@@ -47,7 +47,7 @@ Walks forward along a soil road printed with a white line, chops the trees on bo
 
 One row with a tree on each side (top-down). The trunk is exactly 1 tile from the road, with the chopping spot in between.
 
-- When the character reaches the row of a chopping spot, it steps sideways onto the spot (the trunk stops it, so it does not overshoot), holds the attack button to keep swinging, holds `F` to pick up the logs, then steps back onto the road.
+- When the character reaches the row of a chopping spot, it steps sideways onto the spot (the trunk stops it, so it does not overshoot), holds the attack button to keep swinging, then steps back onto the road. With **Auto Pickup** enabled, it holds `F` to collect the logs before stepping back.
 - Both sides of the same row can hold a chopping spot; one side alone also works.
 
 ## What You Need
@@ -115,7 +115,7 @@ When every tree along the route is on the same side of the walking direction, yo
 - Only right-angle turns are recognized; do not use Z bends. Keep chopping spots away from corners.
 - Start standing on the white line at the route start, with the camera facing forward (the line running up the screen) or already facing the trees (trees at the top of the screen). When it faces forward, the camera turns 90° by itself.
 - The road and the chopping spots are read against the white line and the soil of the same frame, the same way by day, at night and on snow, so the daylight hours are not needed.
-- At a chopping spot the character steps toward it, faces the tree, swings and picks up, then steps back onto the line. A spot already chopped or without a tree also gets one swing, which only costs a few seconds.
+- At a chopping spot the character steps toward it, faces the tree, swings, then steps back onto the line. A spot already chopped or without a tree also gets one swing, which only costs a few seconds.
 - The task ends at the route's end, or after 32 tiles without any chopping spot. Routes of any length are fine, there is no step limit; only 100 steps in a row without chopping (most likely stuck) stop it early.
 
 ## Common Mistakes
@@ -178,7 +178,7 @@ White furniture such as loungers is mistaken for the white line at night. Keep f
 3. In game, stand on the white line at the start tile, turn the camera roughly so the line runs up the screen, and keep the stretch ahead clear of tree crowns.
 4. Click **Start Tasks** (or press `F10`). Do not touch the mouse or keyboard afterwards.
 
-While running, the task switches to the top-down view and walks along the line. At each chopping spot it steps up, chops, picks up the logs, and moves on; chopped spots are never chopped twice. The camera turns with the line at each corner.
+While running, the task switches to the top-down view and walks along the line. At each chopping spot it steps up, chops and moves on. It skips spots it has already chopped. The camera turns with the line at each corner.
 
 The task stops when it reaches the end of the line, when the game reports multiplayer vitality is used up, when stamina runs out and there is no food to eat, when it walks 100 steps in a row without chopping a tree (usually because it left the route or the road is a closed loop), or when you click **Stop Tasks** (or press `F11`).
 
@@ -189,7 +189,8 @@ The task stops when it reaches the end of the line, when the game reports multip
 | **Route Layout** | `Tilled Soil Road + Green Field Line (Recommended)` | Follows a white line with built-in AI-enhanced segmentation for both the white line and sand chop tiles (automatically falls back to classic vision if a model is unavailable). Use the blind route for regular rows or map selection for level orchards without guide tiles. |
 | **Walking Mode** | `Facing forward, W to walk (default)` | With every tree on one side of the road, choose **Sideways: trees on the left (D)** or **…on the right (A)**; see [All Trees on One Side: Sideways](#all-trees-on-one-side-sideways). |
 | **In-game Daylight (Sunrise / Sunset)** | `07:00` / `16:00` | Used only when facing forward. The sunrise and sunset set in the game's Weather Clock → Daylight, in server time. Keep the default if you never changed it; see [Setting the Daylight Hours](#setting-the-daylight-hours). |
-| **Swing Hold Time (s)** | `3.5` | Seconds the attack button is held at each tree, about one swing per 0.95 s, so 3.5 s gives 4 swings. Raise it if pickup starts before the tree falls; lower it if the axe keeps swinging after the tree is down. Accepts 1 to 15. |
+| **Swing Hold Time (s)** | `3.5` | Seconds the attack button is held at each tree, about one swing per 0.95 s, so 3.5 s gives 4 swings. Raise it if the character stops swinging before the tree falls; lower it if the axe keeps swinging after the tree is down. Accepts 1 to 15. |
+| **Auto Pickup** | `Off` | Holds the interact key after chopping each tree. This switch is hidden on the map selection route. |
 | **Auto-Eat Food at 0 Stamina** | `On` | Presses `Z` to eat quick-bar food when out of stamina, then finishes the remaining swing time; stops safely when no food is left. |
 
 ### Setting the Daylight Hours

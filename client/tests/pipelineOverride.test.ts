@@ -207,11 +207,11 @@ describe('restoring saved tree routes', () => {
       };
       if (saved !== undefined) values.TreeChopping_AutoPickup = { type: 'switch', value: saved };
       const options = initializeAllOptionValues(tree.task[0].option, tree.option, values);
-      expect(options.TreeChopping_AutoPickup).toEqual({ type: 'switch', value: saved ?? true });
+      expect(options.TreeChopping_AutoPickup).toEqual({ type: 'switch', value: saved ?? false });
       const task = { ...makeTask(options), taskName: 'tree_chopping' };
       const overrides = JSON.parse(generateTaskPipelineOverride(task, project, 'petit_windows', 'default'));
       expect(overrides.at(-1).MaaPetit_TreeChopping.custom_action_param).toMatchObject({
-        route_style: route, auto_pickup: saved ?? true, auto_eat: true,
+        route_style: route, auto_pickup: saved ?? false, auto_eat: true,
       });
       options.TreeChopping_Route = { type: 'select', caseName: 'orchard_select' };
       const orchard = JSON.parse(generateTaskPipelineOverride(task, project, 'petit_windows', 'default'));

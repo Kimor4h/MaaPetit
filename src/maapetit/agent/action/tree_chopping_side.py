@@ -11,7 +11,7 @@ Every step looks at one frame and does one thing, checked in this order:
     camera yawed                 -> straighten it
     just turned                  -> the road at the feet must go on ahead, otherwise turn back and drop the corner
     off the road (up / down)     -> step back onto it
-    next tile within +-25 px     -> step onto it, face the tree, chop, pick up, back onto the road
+    next tile within +-25 px     -> step onto it, face the tree, chop, optionally pick up, back onto the road
     tile ahead                   -> walk to it (only those before the next corner / end)
     corner reached               -> camera 90 deg, a new leg
     end reached                  -> done
@@ -116,7 +116,7 @@ class SideRouteOptions:
     chop_hits: int = tc.DEFAULT_CHOP_HITS
     chop_interval_s: float = tc.DEFAULT_CHOP_INTERVAL_S
     chop_hold_s: float = 0.0
-    pickup_hold_s: float | None = tc.DEFAULT_PICKUP_HOLD_S
+    pickup_hold_s: float | None = None
     auto_eat: bool = True
     max_trees: int = 0
     # The forward walk's safety stop: this many steps in a row without chopping (a route has no step limit).
@@ -1007,7 +1007,7 @@ def run_side_route(
     chop_hits: int = tc.DEFAULT_CHOP_HITS,
     chop_interval_s: float = tc.DEFAULT_CHOP_INTERVAL_S,
     chop_hold_s: float = 0.0,
-    pickup_hold_s: float | None = tc.DEFAULT_PICKUP_HOLD_S,
+    pickup_hold_s: float | None = None,
     auto_eat: bool = True,
     max_trees: int = tc.DEFAULT_MAX_TREES,
     max_steps_without_tree: int = tc.DEFAULT_MAX_STEPS_WITHOUT_TREE,

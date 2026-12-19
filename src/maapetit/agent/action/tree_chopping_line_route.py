@@ -154,7 +154,7 @@ def run_line_route(
     chop_hits: int = tc.DEFAULT_CHOP_HITS,
     chop_interval_s: float = tc.DEFAULT_CHOP_INTERVAL_S,
     chop_hold_s: float = 0.0,
-    pickup_hold_s: float | None = tc.DEFAULT_PICKUP_HOLD_S,
+    pickup_hold_s: float | None = None,
     walk_step_s: float = tc.DEFAULT_WALK_STEP_S,
     auto_eat: bool = True,
     align_camera: bool = True,
