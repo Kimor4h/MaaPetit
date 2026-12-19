@@ -323,6 +323,8 @@ impl Reservation {
             runtime.connection = None;
             reservation
         };
+        #[cfg(windows)]
+        state.wake_uid_mask();
         crate::emit_state_changed(events, instance, "preparing");
         Ok(reservation)
     }

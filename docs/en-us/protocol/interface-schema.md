@@ -205,6 +205,7 @@ Runtime & Hotkeys contains the `game_keys` and `pickup_assist` groups, including
 | `AssistDialogueChoiceBlacklist` | `options/GameKeys.json` (`game_keys`) | `input` | `keywords` (string) | `""` | `MaaPetit_Assist_DialogueChoice` |
 | `FocusLostBehavior` | `options/Runtime.json` (`task_behavior`) | `select` | `Pause`, `Return`, `Background` | `"Pause"` | `MaaPetit_FocusLost` |
 | `TaskKeepAwake` | `options/Runtime.json` (`task_behavior`, Windows only) | `select` | `Off`, `System`, `Display` | `"System"` | — |
+| `TaskUidMask` | `options/Runtime.json` (`task_behavior`, Windows only) | `switch` | `Yes`, `No` | `"Yes"` | — |
 | `GameDisplayProfile` | `options/Runtime.json` (`game_engine`) | `select` | `Windowed16x9`, `Fullscreen16x10` | `"Windowed16x9"` | `MaaPetit_DisplayProfile` |
 | `MouseMotionSpeed` | `options/Runtime.json` (`task_behavior`) | `select` | `Instant`, `Brisk`, `Natural`, `Relaxed` | `"Instant"` | `MaaPetit_MouseMotion` |
 | `AssistPickupAllowPick` | `tasks/Exploration.json` (`pickup_assist`) | `switch` | `Yes`, `No` | `"Yes"` | `MaaPetit_Assist_PickupFilter` |

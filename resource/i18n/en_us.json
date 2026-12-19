@@ -151,6 +151,8 @@
   "option.TaskKeepAwake.case.Off": "Off",
   "option.TaskKeepAwake.case.System": "Keep the system awake (default)",
   "option.TaskKeepAwake.case.Display": "Keep the system and display awake",
+  "option.TaskUidMask.label": "Hide UID",
+  "option.TaskUidMask.description": "On by default. A click-through bar covers the bottom-right UID when a task or Resident Assist connects to the game window. In-game screenshots and window capture may still show it.",
   "option.GameDisplayProfile.label": "Game Display Profile",
   "option.GameDisplayProfile.description": "Match the current game display. 16:9 Windowed is the default. 16:10 Fullscreen supports native and letterboxed 16:10 captures. 21:9 Ultrawide maps centred panels inside the 16:9 band and edge-anchored UI against the screen edges, and crops dark side bars automatically. Queued tasks use the setting at their next launch. Running resident assist restarts automatically. The option is detected from the window resolution on connect and at each flow start, so a wrong choice never blocks a task.",
   "option.GameDisplayProfile.case.Windowed16x9": "16:9 Windowed (default)",

@@ -196,6 +196,8 @@ fn update_instance_controller(
             .and_then(|old| pool.remove(&old));
         (old_tasker, old_ctrl, replaced, unused)
     };
+    #[cfg(windows)]
+    state.wake_uid_mask();
     drop(retired);
     Ok(())
 }

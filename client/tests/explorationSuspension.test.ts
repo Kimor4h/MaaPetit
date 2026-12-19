@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   explorationSettings: { AssistDialogue: true } as Record<string, boolean>,
   setExplorationEnabledPreference: vi.fn(),
   getAllStates: vi.fn<() => Promise<{ instances: Record<string, { isRunning: boolean }> } | null>>(async () => null),
-  globalOptionValues: {} as Record<string, { type: 'select'; caseName: string }>,
+  globalOptionValues: {} as Record<string, { type: 'select'; caseName: string } | { type: 'switch'; value: boolean }>,
   beginManual: vi.fn(async () => 'assist-run'),
   connectController: vi.fn(async () => 1),
   startTasks: vi.fn(async () => [42]),
@@ -181,7 +181,7 @@ it('releases a running assist silently for daily work and updates, then honors m
   }
 });
 
-it('does not restart a running assist for queue power changes, but still applies game settings', async () => {
+it('does not restart a running assist for power or UID mask changes, but still applies game settings', async () => {
   mocks.getAllStates.mockResolvedValue({ instances: { [EXPLORATION_INSTANCE_ID]: { isRunning: true } } });
   const reconcile = async () => {
     initializeExploration(true);
@@ -192,6 +192,10 @@ it('does not restart a running assist for queue power changes, but still applies
     await reconcile();
     for (const caseName of ['Off', 'Display', 'System']) {
       mocks.globalOptionValues.TaskKeepAwake = { type: 'select', caseName };
+      await reconcile();
+    }
+    for (const value of [false, true]) {
+      mocks.globalOptionValues.TaskUidMask = { type: 'switch', value };
       await reconcile();
     }
     expect(mocks.stopInstanceTasks).not.toHaveBeenCalled();

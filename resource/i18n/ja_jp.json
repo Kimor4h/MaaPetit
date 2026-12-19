@@ -146,6 +146,8 @@
   "option.TaskKeepAwake.case.Off": "オフ",
   "option.TaskKeepAwake.case.System": "システムのスリープのみ防止（標準）",
   "option.TaskKeepAwake.case.Display": "システムのスリープ防止＋画面点灯維持",
+  "option.TaskUidMask.label": "UID を隠す",
+  "option.TaskUidMask.description": "初期設定はオンです。タスクや常駐アシストがゲームウィンドウに接続すると、右下の UID をクリック透過の黒い帯で隠します。ゲーム内のスクリーンショットやウィンドウキャプチャには UID が映る場合があります。",
   "option.GameDisplayProfile.label": "ゲーム画面プロファイル",
   "option.GameDisplayProfile.description": "ゲームの画面比率に合わせて選択します。16:9 ウィンドウが標準です。16:10 フルスクリーンはネイティブ／上下黒帯に対応。21:9 ウルトラワイドは中央パネルと端固定 UI を別々にマッピングし左右黒帯を自動トリミングします。接続時・起動時にウィンドウ解像度から自動検出されるため、選択ミスで停止することはありません。",
   "option.GameDisplayProfile.case.Windowed16x9": "16:9 ウィンドウ（標準）",

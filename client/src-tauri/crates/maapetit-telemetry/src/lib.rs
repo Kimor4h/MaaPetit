@@ -6,7 +6,7 @@ mod telemetry;
 
 use serde::{Deserialize, Serialize};
 
-pub use diagnostic_images::sanitize_png;
+pub use diagnostic_images::{sanitize_png, uid_mask_bounds};
 pub use telemetry::{
     begin_posting, capture_library_load_failure, init_at_startup, on_app_exit, on_node_event,
     on_run_start_failed, on_run_cancelled, on_run_finished, on_run_start, on_task_finished, on_task_start,

@@ -146,6 +146,8 @@
   "option.TaskKeepAwake.case.Off": "끄기",
   "option.TaskKeepAwake.case.System": "시스템 절전만 방지(기본값)",
   "option.TaskKeepAwake.case.Display": "시스템 절전 방지 및 화면 켜짐 유지",
+  "option.TaskUidMask.label": "UID 가리기",
+  "option.TaskUidMask.description": "기본으로 켜져 있습니다. 작업이나 상시 보조가 게임 창에 연결되면 클릭을 막지 않는 검은 막대로 오른쪽 아래 UID를 가립니다. 게임 내 스크린샷과 창 캡처에는 UID가 표시될 수 있습니다.",
   "option.GameDisplayProfile.label": "게임 화면 프로필",
   "option.GameDisplayProfile.description": "현재 게임 화면 비율에 맞게 선택합니다. 16:9 창 모드가 기본입니다. 16:10 전체 화면은 네이티브 및 상하 레터박스를 지원합니다. 21:9 울트라와이드는 중앙 패널과 가장자리 UI 좌표를 별도 매핑하고 좌우 검은 여백을 자동 제거합니다. 창 연결 및 흐름 시작 시 해상도에서 자동 감지되므로 오선택으로 중단되지 않습니다.",
   "option.GameDisplayProfile.case.Windowed16x9": "16:9 창 모드(기본값)",

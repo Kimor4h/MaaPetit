@@ -363,6 +363,8 @@ impl LogBuffer {
 pub struct MaaState {
     /// All accepted runs, including reporting after the requesting client disconnects.
     pub runs: TaskTracker,
+    #[cfg(windows)]
+    pub(super) uid_mask: std::sync::OnceLock<std::sync::mpsc::SyncSender<()>>,
     pub library: Library,
     pub resource_dir: Mutex<Option<PathBuf>>,
     pub(crate) instances: Mutex<HashMap<String, InstanceRuntime>>,

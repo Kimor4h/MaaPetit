@@ -151,6 +151,8 @@
   "option.TaskKeepAwake.case.Off": "Tắt",
   "option.TaskKeepAwake.case.System": "Giữ hệ thống thức (mặc định)",
   "option.TaskKeepAwake.case.Display": "Giữ hệ thống và màn hình thức",
+  "option.TaskUidMask.label": "Che UID",
+  "option.TaskUidMask.description": "Mặc định bật. Khi tác vụ hoặc trợ lý thường trực kết nối với cửa sổ trò chơi, một thanh đen không chặn nhấp chuột sẽ che UID ở góc dưới bên phải. Ảnh chụp trong trò chơi và bản ghi cửa sổ vẫn có thể hiện UID.",
   "option.GameDisplayProfile.label": "Cấu hình hiển thị game",
   "option.GameDisplayProfile.description": "Chọn khớp với chế độ hiển thị hiện tại của game. Mặc định là 16:9 Cửa sổ. 16:10 Toàn màn hình hỗ trợ ảnh chụp 16:10 gốc và có viền đen. 21:9 Siêu rộng ánh xạ các bảng ở giữa vào dải 16:9, giao diện bám mép theo các cạnh màn hình và tự động cắt bỏ các thanh tối hai bên. Tác vụ trong hàng đợi dùng cài đặt này ở lần khởi chạy kế tiếp. Hỗ trợ thường trú đang chạy sẽ tự khởi động lại. Tùy chọn được phát hiện từ độ phân giải cửa sổ khi kết nối và mỗi lần bắt đầu luồng, nên chọn sai cũng không bao giờ chặn tác vụ.",
   "option.GameDisplayProfile.case.Windowed16x9": "16:9 Cửa sổ (mặc định)",

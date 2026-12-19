@@ -151,6 +151,8 @@
   "option.TaskKeepAwake.case.Off": "關閉",
   "option.TaskKeepAwake.case.System": "僅防止系統自動睡眠（預設）",
   "option.TaskKeepAwake.case.Display": "防止系統自動睡眠並保持螢幕恆亮",
+  "option.TaskUidMask.label": "遮擋 UID",
+  "option.TaskUidMask.description": "預設開啟。任務或常駐輔助連線至遊戲視窗後，以可穿透點擊的黑條遮住右下角 UID。遊戲內截圖和視窗擷取可能仍會顯示 UID。",
   "option.GameDisplayProfile.label": "遊戲畫面設定",
   "option.GameDisplayProfile.description": "請依遊戲目前畫面比例選擇。16:9 視窗為預設。16:10 全螢幕支援原生全螢幕及上下有黑邊的畫面。21:9 超寬螢幕適用於帶魚屏：置中面板與貼邊 UI 分別映射座標，左右黑邊會自動裁切。一般任務下次啟動時套用，執行中的常駐輔助會自動重啟。連線視窗與每次啟動自動流時會依解析度自動辨識同步，選錯也不會中斷任務。",
   "option.GameDisplayProfile.case.Windowed16x9": "16:9 視窗（預設）",

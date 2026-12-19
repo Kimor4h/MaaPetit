@@ -146,8 +146,8 @@ async function reconcile() {
     ? state.selectedController[state.activeInstanceId]
     : undefined;
   // 切换控制器/GameScope 实例/Portal 时必须重连，不能只比较辅助开关。
-  // 防睡眠只作用于任务队列，不能因切换该选项重启常驻辅助。
-  const { TaskKeepAwake: _keepAwake, ...assistOptions } = state.globalOptionValues;
+  // 由宿主管理的选项无需重启常驻辅助。
+  const { TaskKeepAwake: _keepAwake, TaskUidMask: _uidMask, ...assistOptions } = state.globalOptionValues;
   const signature = JSON.stringify([
     agentExplorationFeatures.map(({ key }) => settings[key]),
     assistOptions,

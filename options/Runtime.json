@@ -2,6 +2,7 @@
   "global_option": [
     "FocusLostBehavior",
     "TaskKeepAwake",
+    "TaskUidMask",
     "GameDisplayProfile",
     "MouseMotionSpeed",
     "DirectMLAcceleration",
@@ -25,6 +26,7 @@
       "option": [
         "FocusLostBehavior",
         "TaskKeepAwake",
+        "TaskUidMask",
         "MouseMotionSpeed",
         "NetworkReconnect"
       ],
@@ -82,6 +84,16 @@
         { "name": "Off", "label": "$option.TaskKeepAwake.case.Off" },
         { "name": "System", "label": "$option.TaskKeepAwake.case.System" },
         { "name": "Display", "label": "$option.TaskKeepAwake.case.Display" }
+      ]
+    },
+    "TaskUidMask": {
+      "type": "switch",
+      "label": "$option.TaskUidMask.label",
+      "description": "$option.TaskUidMask.description",
+      "default_case": "Yes",
+      "cases": [
+        { "name": "Yes", "label": "$option.common.on" },
+        { "name": "No", "label": "$option.common.off" }
       ]
     },
     "GameDisplayProfile": {

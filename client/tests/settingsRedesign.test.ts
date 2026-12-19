@@ -126,12 +126,13 @@ it.each([
   ['windows', 'petit_windows', true, false],
   ['linux', 'petit_linux_portal', false, false],
   ['macos', 'petit_macos', false, true],
-])('renders platform-specific global settings for %s', (backendOS, controllerName, awake, host) => {
+])('renders platform-specific global settings for %s', (backendOS, controllerName, windows, host) => {
   Object.assign(platform, { backendOS, controllerName });
   const render = (...sectionNames: string[]) =>
     renderToStaticMarkup(createElement(TaskSettingsSection, { sectionNames }));
   const policy = render('task_behavior');
-  expect(policy.includes('TaskKeepAwake')).toBe(awake);
+  expect(policy.includes('TaskKeepAwake')).toBe(windows);
+  expect(policy.includes('TaskUidMask')).toBe(windows);
   expect(policy).toContain('NetworkReconnect');
   expect(policy).not.toContain('GameDisplayProfile');
   expect(render('game_engine')).toContain('GameDisplayProfile');
@@ -170,7 +171,7 @@ it('places every imported settings group and global option exactly once on each 
     const expected = project.setting
       .filter((section) => section.name !== 'macos_host' || backendOS === 'macos')
       .flatMap((section) => section.option)
-      .filter((key) => key !== 'TaskKeepAwake' || backendOS === 'windows');
+      .filter((key) => backendOS === 'windows' || !['TaskKeepAwake', 'TaskUidMask'].includes(key));
     const rendered = Array.from(html.matchAll(/data-option="([^"]+)"/g), (match) => match[1]);
     expect(rendered.sort(), backendOS).toEqual(expected.sort());
   }

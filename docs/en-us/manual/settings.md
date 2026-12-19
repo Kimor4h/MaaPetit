@@ -38,6 +38,14 @@ To interact with the window itself while click-through is on, **hold `Alt`** to 
 >
 > **Click-through and pinned opacity are Windows-only.** Other platforms offer just **Always on top**; those two options are not shown in the popover.
 
+## Hide UID on Windows
+
+**Settings → Runtime & Hotkeys → Task Execution Policy → Hide UID** is on by default. A black bar covers the UID in the bottom-right corner when a manual task, scheduled task or Resident Assist connects to the game window. You can run tasks with Resident Assist off. Changes take effect once saved, even during a run.
+
+The bar lets clicks through, follows the game window as it moves or resizes, and hides when minimized. It stays briefly during handoff between Resident Assist and a queue, then disappears about 1.5 seconds after all tasks end.
+
+**Check the preview before streaming or sharing.** In-game screenshots, game capture and window capture can still show the UID. Exclusive fullscreen may hide the bar. Moving the window, switching tasks or reconnecting can briefly expose the UID. For continuous coverage, add a separate mask in your recording or streaming software.
+
 ## Game Keybinds & Global Hotkeys
 
 Open **Settings → Runtime & Hotkeys** to configure dialogue and pickup. Resident Assist retains its switches and pickup mode selector.

@@ -48,7 +48,7 @@ export function TaskSettingsSection({ sectionNames, includeOption, embedded }: T
           (key) =>
             project.option?.[key] &&
             (!includeOption || includeOption(key)) &&
-            (key !== 'TaskKeepAwake' || isWindowsOS(backendOS)),
+            (isWindowsOS(backendOS) || (key !== 'TaskKeepAwake' && key !== 'TaskUidMask')),
         );
         if (!keys.length) return null;
         const rows = keys.map((key) => (
