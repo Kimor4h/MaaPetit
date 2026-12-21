@@ -465,6 +465,7 @@ def _fish_confirmed_target(
             stats_tracker.try_detect_account(runtime)
             stats_tracker.record_catch(
                 loop_outcome.name,
+                timing=loop_outcome.timing,
                 is_gold=cur_target.is_gold,
                 rarity=loop_outcome.rarity,
                 is_radiant=loop_outcome.is_radiant,

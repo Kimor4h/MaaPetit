@@ -1,6 +1,7 @@
 //! Private Agent stdout protocol. The reservation owns identity and revision cursors;
 //! neither stale pipe readers nor the incoming JSON can select another run.
 use crate::events::{CoreEvent, EventBus, HarvestSessionData, HarvestSessionEvent};
+use crate::island_trace::{self as trace, Source, Stage};
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::sync::{Mutex, Weak};
@@ -18,6 +19,8 @@ struct Message {
     kind: String,
     occurred_at: String,
     data: HarvestSessionData,
+    #[serde(default)]
+    timing: Option<trace::Timing>,
 }
 
 impl Message {
@@ -140,6 +143,7 @@ pub(crate) fn consume(line: &str, run: &Weak<Run>, bus: &EventBus) -> bool {
     if !line.starts_with("__MAAPETIT_HARVEST_SESSION_") {
         return false;
     }
+    let received = trace::enabled().then(trace::now_us);
     let Some(raw) = line.strip_prefix(PREFIX).filter(|s| s.len() <= MAX_BYTES) else {
         return true;
     };
@@ -157,12 +161,21 @@ pub(crate) fn consume(line: &str, run: &Weak<Run>, bus: &EventBus) -> bool {
     let Ok(mut publication) = run.publication.lock() else {
         return true;
     };
-    let Some(gap) = publication
-        .as_mut()
-        .and_then(|cursors| cursors.accept(&msg.data))
-    else {
+    let Some(cursors) = publication.as_mut() else {
         return true;
     };
+    let id = Some(msg.data.session_id.as_str());
+    let revision = msg.data.revision;
+    let Some(gap) = cursors.accept(&msg.data) else {
+        trace::mark(Source::Host, Stage::Duplicate, id, revision, 0);
+        return true;
+    };
+    if let Some(at) = received {
+        trace::record(Source::Host, Stage::Receive, id, revision, at, msg.timing);
+        if gap {
+            trace::mark(Source::Host, Stage::Gap, id, revision, at);
+        }
+    }
     let journal = if msg.data.scene == "fish" {
         CoreEvent::FishingCommitHint {
             scope: format!(
@@ -189,6 +202,20 @@ pub(crate) fn consume(line: &str, run: &Weak<Run>, bus: &EventBus) -> bool {
     bus.emit(journal);
     drop(publication);
     true
+}
+
+/// Only the isolated benchmark can feed synthetic lines into this private reader.
+#[cfg(feature = "island-replay")]
+pub struct Replay(std::sync::Arc<Run>);
+
+#[cfg(feature = "island-replay")]
+impl Replay {
+    pub fn new(instance: &str, run: &str) -> Self {
+        Self(std::sync::Arc::new(Run::new(instance, run)))
+    }
+    pub fn feed(&self, line: &str, bus: &EventBus) {
+        consume(line, &std::sync::Arc::downgrade(&self.0), bus);
+    }
 }
 
 #[cfg(test)]
@@ -223,6 +250,24 @@ mod tests {
             }
             true
         }
+    }
+
+    #[test]
+    fn timing_is_private_and_cannot_inject_extra_fields() {
+        let run = Arc::new(Run::new("instance", "run"));
+        let bus = EventBus::new(8);
+        let mut rx = bus.subscribe();
+        let mut msg = fixture();
+        msg["timing"] = json!({"recognition_us":10, "confirmed_us":20, "written_us":30, "sent_us":40});
+        consume(&line(msg.clone(), 1), &Arc::downgrade(&run), &bus);
+        let event = rx.try_recv().unwrap();
+        let payload = json!(event.to_ws_event().unwrap());
+        assert_eq!(payload["payload"]["data"]["revision"], 1);
+        assert!(!payload.to_string().contains("timing"));
+        rx.try_recv().unwrap();
+        msg["timing"]["account_key"] = json!("not allowed");
+        consume(&line(msg, 2), &Arc::downgrade(&run), &bus);
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]

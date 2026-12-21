@@ -29,4 +29,9 @@ fn main() {
     // Generate embedded assets before rustc records their timestamps for the test build.
     let attributes = tauri_build::Attributes::new().codegen(tauri_build::CodegenContext::new());
     tauri_build::try_build(attributes).expect("generate Tauri build context");
+    // Tauri links the Common Controls v6 manifest only to bin targets by default.
+    if cfg!(feature = "island-replay") && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let resources = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("resource.lib");
+        println!("cargo:rustc-link-arg-examples={}", resources.display());
+    }
 }

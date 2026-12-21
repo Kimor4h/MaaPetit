@@ -82,5 +82,7 @@ export function resolveIslandPanels<T extends {
 }>(windowConfig: T) {
   const harvest = windowConfig.uiMode === 'dynamic-island' && !windowConfig.preview && !windowConfig.fishingActive
     ? windowConfig.harvest ?? null : null;
-  return { harvest, fishing: harvest ? { ...windowConfig, visible: false } : windowConfig };
+  const islandScene = windowConfig.visible && windowConfig.uiMode === 'dynamic-island'
+    ? harvest?.scene ?? 'fish' : undefined;
+  return { islandScene, harvest, fishing: harvest ? { ...windowConfig, visible: false } : windowConfig };
 }

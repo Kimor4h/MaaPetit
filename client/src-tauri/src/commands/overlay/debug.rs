@@ -793,6 +793,7 @@ fn create_overlay_window(
         .build()
         .map_err(|e| format!("创建调试悬浮窗失败: {e}"))?;
 
+    crate::island_trace::track(&window, maapetit_maa::island_trace::Source::Debug);
     win32_overlay::configure_overlay_window(&window, "debug_overlay", options.anti_capture);
     let _ = window.set_ignore_cursor_events(true);
 

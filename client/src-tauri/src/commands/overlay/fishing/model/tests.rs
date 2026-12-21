@@ -1110,6 +1110,7 @@ fn first_placement_commits_before_emit_and_cannot_acknowledge_a_replacement() {
     ));
     let mut sent = false;
     plan.complete(
+        |visible| assert!(visible),
         |_| true,
         |cfg| {
             let mut st = state
@@ -1556,6 +1557,37 @@ fn desktop_restore_keeps_resize_and_layout_after_hidden_work_area_and_dpi_change
 }
 
 #[test]
+fn visibility_trace_only_follows_committed_transitions_outside_the_lock() {
+    let state = Mutex::new(OverlayState::default());
+    state.lock().unwrap().apply_synced_options(FishingOverlayOptions {
+        enabled: true,
+        visible: true,
+        ..Default::default()
+    });
+    let mut transitions = Vec::new();
+    for (visible, anchor) in [
+        (false, GameActive(test_rect())),
+        (true, GameActive(test_rect())),
+        (true, GameMinimized(test_rect())),
+        (false, GameMinimized(test_rect())),
+        (false, GameActive(test_rect())),
+    ] {
+        let action = state.lock().unwrap().plan_reconcile_step(
+            true, Some(visible), anchor, 1.0, true, Instant::now(),
+        );
+        Plan { state: &state, action }.complete(
+            |shown| {
+                assert_eq!(shown, !state.try_lock().unwrap().window_is_hidden);
+                transitions.push(shown);
+            },
+            |_| true,
+            |_| false, // Retransmitting a failed config event is not a new visibility transition.
+        );
+    }
+    assert_eq!(transitions, [true, false, true]);
+}
+
+#[test]
 fn failed_capture_hides_until_retry_and_recovers_without_repeated_alerts() {
     let state = Mutex::new(OverlayState::default());
     let options = FishingOverlayOptions {
@@ -1589,7 +1621,7 @@ fn failed_capture_hides_until_retry_and_recovers_without_repeated_alerts() {
         ));
         assert_eq!(attempt.capture_failed(at), i == 0);
         assert!(matches!(attempt.effect(), Effect::Hide));
-        attempt.complete(|_| panic!(), |config| !config.visible);
+        attempt.complete(|_| panic!("already hidden"), |_| panic!(), |config| !config.visible);
         assert!(matches!(plan(at, true).effect(), Effect::Hide));
         assert!(matches!(
             plan(at + Duration::from_secs(29), false).effect(),
@@ -1599,12 +1631,12 @@ fn failed_capture_hides_until_retry_and_recovers_without_repeated_alerts() {
     }
     let recovered = plan(now + Duration::from_secs(60), false);
     assert!(matches!(recovered.effect(), Place { show: true, .. }));
-    recovered.complete(|_| true, |config| config.visible);
+    recovered.complete(|visible| assert!(visible), |_| true, |config| config.visible);
     assert!(state.lock().unwrap().capture_retry_after.is_none());
 
     let mut failed = plan(now + Duration::from_secs(61), true);
     assert!(failed.capture_failed(now + Duration::from_secs(61)));
-    failed.complete(|_| true, |_| true);
+    failed.complete(|visible| assert!(!visible), |_| true, |_| true);
     state
         .lock()
         .unwrap()
@@ -1655,6 +1687,7 @@ fn lock_unpoisoned_and_plan_recover_after_poisoned_local_mutex() {
     assert!(plan.is_current());
     let mut emitted_visible = None;
     plan.complete(
+        |visible| assert!(visible),
         |_| true,
         |cfg| {
             emitted_visible = Some(cfg.visible);

@@ -1,6 +1,7 @@
+import { useIslandTrace } from '@/utils/islandTrace';
 import { DisclosureChevron } from '@/components/ui/Disclosure';
 import { resolveIslandPanels, type HarvestActivity } from '@/utils/harvestIsland';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -148,7 +149,9 @@ export function FishingOverlayApp() {
   const headerRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const visibleRef = useRef(false);
-  const { harvest, fishing: config } = resolveIslandPanels(windowConfig);
+  const { islandScene, harvest, fishing: config } = resolveIslandPanels(windowConfig);
+  const traceFishingRef = useRef(false);
+  traceFishingRef.current = islandScene === 'fish';
   visibleRef.current = config.visible;
   const stats = config.fishingRunId && snapshot?.owner !== config.fishingRunId ? null : snapshot?.response ?? null;
   const sessionRun = config.fishingRunId ?? snapshot?.owner;
@@ -169,6 +172,7 @@ export function FishingOverlayApp() {
       setNowTick(Date.now());
     },
     accountKey => withReadTimeout(invoke<FishingStatsResponse>('get_fishing_stats_readonly', { accountKey })),
+    () => traceFishingRef.current,
   ), []);
 
   // 先注册配置事件监听，再拉取初始配置快照；通过单调 configSeq 防止旧快照覆盖新事件
@@ -262,6 +266,18 @@ export function FishingOverlayApp() {
     () => buildFishingOverlayViewModelForScope(stats, islandScope, new Date(nowTick), sessionRun),
     [stats, islandScope, nowTick, i18n.language, sessionRun],
   );
+
+  const shown = harvest ? (harvest.caught ? harvest : null) : islandVm.activeSession;
+  useIslandTrace('island', islandScene, shown?.sessionId, shown?.revision);
+
+  // The isolated replay host reads this only between measurement intervals.
+  useLayoutEffect(() => {
+    const probe = (globalThis as { __MAAPETIT_REPLAY__?: object }).__MAAPETIT_REPLAY__;
+    if (probe) Object.assign(probe, {
+      visible: windowConfig.visible, active: config.fishingActive,
+      revision: shown?.revision ?? 0, seq: windowConfig.configSeq,
+    });
+  }, [windowConfig.visible, config.fishingActive, windowConfig.configSeq, shown?.revision]);
 
   const isDynamicIsland = config.uiMode === 'dynamic-island';
 

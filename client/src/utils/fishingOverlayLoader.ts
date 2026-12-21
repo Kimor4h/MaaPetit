@@ -1,3 +1,4 @@
+import { mark } from './islandTrace';
 import { petitServerDayKey } from '@/stores/accountStateStore';
 import { commitCursor, findRunLedger, runSession, sameSnapshot, withReadTimeout, type SessionCommit } from './harvestSnapshot';
 import { resolvePreferredAccountKey } from './fishingAccounts';
@@ -17,7 +18,12 @@ export function createFishingOverlayLoader(
   read: (accountKey: string | null) => Promise<FishingStatsResponse>,
   publish: (response: FishingStatsResponse, owner?: string) => void,
   readCandidate: (key: string) => Promise<FishingStatsResponse> = read,
+  shouldTrace: () => boolean = () => true,
 ) {
+  function trace(stage: Parameters<typeof mark>[1]) {
+    if (shouldTrace()) mark('island', stage);
+  }
+
   let hint: string | null = null;
   let inFlight = false;
   let pending = false;
@@ -41,11 +47,12 @@ export function createFishingOverlayLoader(
     // account/visibility changes still discard responses from the old scope.
     if (invalidateCurrent) generation += 1;
     pending = true;
-    if (inFlight) return;
+    if (inFlight) { trace('coalesced'); return; }
     inFlight = true;
     try {
       while (pending) {
         pending = false;
+        trace('read');
         const current = generation;
         try {
           const valid = () => current === generation;
@@ -62,12 +69,16 @@ export function createFishingOverlayLoader(
           hint = response.selected_key;
           // 游戏日切换和小时图均发生在整点，跨小时须重算未变化的账本。
           const hour = Math.floor(Date.now() / 3_600_000);
-          if (publishedHour === hour && sameSnapshot(previous, response)) continue;
+          if (publishedHour === hour && sameSnapshot(previous, response)) {
+            trace('unchanged');
+            continue;
+          }
           if (runId) publish(response, runId);
           else publish(response);
           previous = response;
           publishedHour = hour;
-        } catch {
+        } catch (err) {
+          if (err instanceof Error && err.message === 'Statistics read timed out') trace('timeout');
           if (current === generation) {
             // A timeout cannot cancel IPC. Stop a late result from starting
             // additional account reads after this refresh was abandoned.
@@ -144,7 +155,7 @@ export function createFishingOverlayLoader(
   }
 
   function poll() {
-    if (!inFlight) void refresh();
+    if (!inFlight) { trace('recovery'); void refresh(); }
   }
 
   // 主动通知后顺延兜底轮询，旧版 Agent 继续按原间隔刷新。
@@ -193,7 +204,7 @@ export function createFishingOverlayLoader(
         ? { day: petitServerDayKey(), preferred: previous ? preferredKey(previous) : undefined }
         : undefined;
       if (settled) {
-        retry = setTimeout(notify, 750);
+        retry = setTimeout(() => { trace('recovery'); notify(); }, 750);
       } else if (runId !== nextRun) {
         runId = nextRun;
         target = undefined;

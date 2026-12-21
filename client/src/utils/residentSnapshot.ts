@@ -1,3 +1,4 @@
+import { mark } from './islandTrace';
 import { petitServerDayKey } from '@/stores/accountStateStore';
 import { EXPLORATION_INSTANCE_ID } from '@/types/exploration';
 import type { HarvestStatsResponse, HarvestSessionEntry } from './harvestStats';
@@ -63,7 +64,7 @@ export function residentSnapshot(
       // Also keep a bounded fallback while the first catch read is pending.
       poll = setInterval(() => {
         if (day !== petitServerDayKey()) show(null);
-        else if (target) refresh.poll();
+        else if (target) { mark('resident', 'recovery'); refresh.poll(); }
       }, 5000);
     }
   }
@@ -71,6 +72,7 @@ export function residentSnapshot(
   const refresh = snapshotRefresh(async () => {
     const wanted = target;
     if (!wanted || !runId) return;
+    mark('resident', 'read', wanted.sessionId, wanted.revision);
     let expired = false;
     const valid = () => !expired && !disposed && wanted === target && day === petitServerDayKey();
     const row = (res: HarvestStatsResponse) => runSession(
@@ -127,7 +129,7 @@ export function residentSnapshot(
     // The cached window is a selection hint only. Wait for the live ledger
     // before showing numbers; a newer activity invalidates the pending read.
     show(value, restore);
-    if (target && needsRead) void refresh.refresh();
+    if (target && needsRead) { mark('resident', 'recovery'); void refresh.refresh(); }
   }
 
   function committed(event: SessionCommit) {

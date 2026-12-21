@@ -1,3 +1,4 @@
+import { mark, tracing, useIslandTrace } from '@/utils/islandTrace';
 import { PageFrame, PageHeader, PageHeaderTabs, PageToolbar } from '@/components/ui/PageFrame';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -231,6 +232,8 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
   }, []);
 
   const liveRun = taskRun ?? residentRun;
+  // Preserve ownership only for the bounded stop reads, never for account selection.
+  const settling = useRef<{ run: string; account: string | null } | null>(null);
   const liveRunRef = useRef({ run: liveRun, taskRun });
   liveRunRef.current = { run: liveRun, taskRun };
 
@@ -255,9 +258,11 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     async function load(silent = false, targetAccountKey?: string | null): Promise<void> {
       const queue = background.current;
       if (silent && targetAccountKey === undefined && queue.busy) {
+        mark('stats', 'coalesced');
         queue.pending = true;
         return;
       }
+      mark('stats', 'read');
       queue.busy = true;
       queue.pending = false;
       const seq = ++requestSeqRef.current;
@@ -361,6 +366,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     (nextKey: string) => {
       setPendingClearTarget(null);
       setPendingRemoveUidTarget(null);
+      settling.current = null;
       manualAccountRef.current = true;
       setData(null);
       setHarvestData(null);
@@ -384,6 +390,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     async (target: RemovableUidTarget) => {
       const seq = ++requestSeqRef.current;
       background.current.busy = true;
+      settling.current = null;
       setRemovingUid(true);
       try {
         const res = await command<{
@@ -432,6 +439,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     async (target: FishingClearTarget, targetReportKind: StatsReportKind = 'fish') => {
       const seq = ++requestSeqRef.current;
       background.current.busy = true;
+      settling.current = null;
       setClearing(true);
       try {
         if (targetReportKind === 'fish') {
@@ -501,6 +509,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (prevMultiAccountStatsRef.current === multiAccountStats) return;
+    settling.current = null;
     prevMultiAccountStatsRef.current = multiAccountStats;
     manualAccountRef.current = false;
     const targetKey = multiAccountStats ? null : 'default';
@@ -539,12 +548,19 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     previousLive.current = { active: liveActive, run: liveRun };
     const refresh = () => void loadStats(true);
     const stopped = (previous.active && !liveActive) || (previous.run && !liveRun);
+    if (tracing && stopped && previous.run && !liveRun) {
+      settling.current = { run: previous.run, account: selectedAccountKeyRef.current };
+    }
     if (previous.active !== liveActive || previous.run !== liveRun) refresh();
-    const cancel = stopped ? scheduleSettlement(refresh) : undefined;
+    const cancel = stopped ? scheduleSettlement(() => { mark('stats', 'recovery'); refresh(); }) : undefined;
     const timer = liveActive ? window.setInterval(() => {
-      if (!background.current.busy) refresh();
+      if (!background.current.busy) { mark('stats', 'recovery'); refresh(); }
     }, 5000) : undefined;
+    // Last retry at 1500 ms, plus the bounded read and any queued read.
+    const expire = tracing && stopped ? setTimeout(() => { settling.current = null; }, 8000) : undefined;
     return () => {
+      clearTimeout(expire);
+      settling.current = null;
       cancel?.();
       if (timer !== undefined) window.clearInterval(timer);
     };
@@ -553,6 +569,13 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
   const reportRun = manualAccountRef.current ? undefined : taskRun ?? (
     residentRun && runSession(data?.stats.days[todayKey]?.sessions, residentRun) ? residentRun : undefined
   );
+  const traceRun = liveRun ?? previousLive.current.run ?? (
+    settling.current?.account === selectedAccountKey ? settling.current?.run : undefined
+  );
+  const tracedRow = !tracing || !traceRun ? undefined : reportKind === 'fish'
+    ? runSession(data?.stats.days[todayKey]?.sessions, traceRun)
+    : runSession(harvestData?.stats.kinds[reportKind]?.days?.[todayKey]?.sessions, traceRun);
+  useIslandTrace('stats', reportKind, tracedRow?.session_id, tracedRow?.revision);
   const totals = data?.stats?.totals;
   const totalCatches = totals?.total_catches ?? 0;
   const totalCasts = totals?.total_casts ?? 0;

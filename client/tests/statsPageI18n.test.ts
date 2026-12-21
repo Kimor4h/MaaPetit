@@ -12,11 +12,15 @@ const fixture = vi.hoisted(() => ({
   multiAccountStats: true,
   backendMultiAccountEnabled: true,
   running: false,
+  residentRun: undefined as string | undefined,
+  revision: 104,
   realDay: false,
   fishingRun: false,
   isMobile: false,
 }));
 
+const trace = vi.hoisted(() => ({ tracing: true, useIslandTrace: vi.fn(), mark: vi.fn() }));
+vi.mock('@/utils/islandTrace', () => trace);
 const invokeMock = vi.hoisted(() => vi.fn());
 const journalHandlers = vi.hoisted(() => new Map<string, () => void>());
 
@@ -48,8 +52,8 @@ vi.mock('@/stores/accountStateStore', () => ({
   petitServerDayKey: () => fixture.realDay ? new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10) : '2026-12-10',
 }));
 vi.mock('@/services/explorationService', () => ({
-  useExplorationStore: (select: (state: { enabled: boolean; status: string }) => unknown) =>
-    select({ enabled: false, status: 'idle' }),
+  useExplorationStore: (select: (state: { enabled: boolean; status: string; runId?: string }) => unknown) =>
+    select({ enabled: !!fixture.residentRun, status: fixture.residentRun ? 'running' : 'idle', runId: fixture.residentRun }),
 }));
 vi.mock('@/hooks/useIsMobile', () => ({
   useIsMobile: () => fixture.isMobile,
@@ -146,6 +150,10 @@ function allCopy(dom: Dom): string {
 }
 
 beforeEach(() => {
+  fixture.residentRun = undefined;
+  fixture.revision = 104;
+  trace.mark.mockClear();
+  trace.useIslandTrace.mockClear();
   fixture.multiAccountStats = true;
   fixture.fishingRun = false;
   fixture.backendMultiAccountEnabled = true;
@@ -168,7 +176,7 @@ beforeEach(() => {
         accounts: fixture.accounts,
         stats: {
           account_key: requestedKey,
-          days: { '2026-12-10': { fish: {}, sessions: [{ mode: 'coastal', fish: {}, catches: 3 }] } },
+          days: { '2026-12-10': { fish: {}, sessions: [{ mode: 'coastal', fish: {}, catches: 3, meta: { maa_run_id: 'run-a' }, session_id: 'fish-a', revision: fixture.revision }] } },
           totals: {
             total_catches: 1234,
             total_casts: 1500,
@@ -226,6 +234,47 @@ afterEach(async () => {
 });
 
 describe('TaskStatsPage background reads', () => {
+  it('traces the final stop read and clears its owner when a new run starts', async () => {
+    vi.useFakeTimers();
+    try {
+      fixture.residentRun = 'run-a';
+      await renderPage('zh-CN');
+      const rerender = () => React.act(async () => root!.render(React.createElement(TaskStatsPage, { onClose: () => {} })));
+      expect(trace.useIslandTrace).toHaveBeenLastCalledWith('stats', 'fish', 'fish-a', 104);
+      fixture.residentRun = undefined;
+      await rerender();
+      fixture.revision = 105;
+      await React.act(async () => { await vi.advanceTimersByTimeAsync(301); });
+      expect(trace.useIslandTrace).toHaveBeenLastCalledWith('stats', 'fish', 'fish-a', 105);
+      fixture.residentRun = 'run-b';
+      await rerender();
+      expect(trace.useIslandTrace).toHaveBeenLastCalledWith('stats', 'fish', undefined, undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts a fallback poll only when it actually starts', async () => {
+    vi.useFakeTimers();
+    try {
+      fixture.residentRun = 'run-a';
+      await renderPage('zh-CN');
+      await React.act(async () => { await vi.advanceTimersByTimeAsync(4500); });
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      const original = invokeMock.getMockImplementation()!;
+      invokeMock.mockImplementationOnce(async (...args) => { await pending; return original(...args); });
+      journalHandlers.get('fishing-stats-changed')!();
+      await React.act(async () => { await vi.advanceTimersByTimeAsync(500); });
+      expect(trace.mark).not.toHaveBeenCalledWith('stats', 'recovery');
+      await React.act(async () => release());
+      await React.act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(trace.mark).toHaveBeenCalledWith('stats', 'recovery');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('scans desktop candidates read-only without replacing the account list', async () => {
     fixture.fishingRun = true;
     const original = invokeMock.getMockImplementation()!;

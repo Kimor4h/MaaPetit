@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
+from maapetit.agent.client_events import confirmed, trace_now
 from maapetit.agent.img_types import F32Array, Frame, I16Array
 from maapetit.agent.client_config import node_action_params
 from maapetit.agent.daily.catalog import DEFAULT_DIALOGUE_CHOICE_BLACKLIST
@@ -1746,6 +1747,7 @@ class Exploration(Runtime):
                             caught_radiant = False
                             caught_has_new_cue = False
                             if result.outcome in ("caught", "new_catch"):
+                                started_recognition = trace_now()
                                 try:
                                     from maapetit.agent.fishing_vision import (
                                         inspect_catch_toast_rarity,
@@ -1792,6 +1794,7 @@ class Exploration(Runtime):
                                 )
                                 harvest_coord.record_assist_fishing_catch(
                                     self,
+                                    timing=confirmed(started_recognition),
                                     probe_frame=uid_probe_frame,
                                     caught_name=caught_name,
                                     rarity=catch_rarity,

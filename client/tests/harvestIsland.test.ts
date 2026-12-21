@@ -83,6 +83,13 @@ it('pauses fishing independently of window visibility and gives fishing or previ
   expect(resolveIslandPanels({ ...windowConfig, visible: false, harvest: null }).fishing.visible).toBe(false);
 });
 
+it('only attributes visible dynamic island scenes to the timeline', () => {
+  expect(resolveIslandPanels({ ...windowConfig, uiMode: 'classic' }).islandScene).toBeUndefined();
+  expect(resolveIslandPanels({ ...windowConfig, visible: false }).islandScene).toBeUndefined();
+  expect(resolveIslandPanels(windowConfig).islandScene).toBe('insect');
+  expect(resolveIslandPanels({ ...windowConfig, fishingActive: true }).islandScene).toBe('fish');
+});
+
 it('resumes once after switching away and back before the first read settles', async () => {
   const snapshot = (key: string): FishingStatsResponse => ({
     selected_key: key, accounts: [], multi_account_enabled: true,

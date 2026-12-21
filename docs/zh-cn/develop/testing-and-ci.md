@@ -71,6 +71,31 @@ cargo test --locked
 
 `pnpm test` 按 `client/vitest.config.ts` 的配置运行匹配 `tests/**/*.test.ts` 的测试。CI 的 `client-checks` 运行前端测试与构建，`python-checks` 运行 `uv run --frozen ty check` 和 pytest。文档改动还会在 `preflight` 运行 `test_docs_and_mcp.py`，核对双语文档的导航、链接与锚点。
 
+### 灵动岛时间线与 Windows 基线
+
+诊断默认关闭。在启动桌面宿主前设置 `$env:MAAPETIT_ISLAND_DIAGNOSTICS = '1'`，退出后用 `Remove-Item Env:MAAPETIT_ISLAND_DIAGNOSTICS` 清除再重启即可关闭。诊断开启时，在数据目录的 `debug/island-timeline.jsonl` 写入时间线，启动时覆盖，单文件 4 MiB，保留一份轮转文件。队列上限 1024 条，满时丢弃，不等待写盘。仅在本机分析，分享前复核脱敏。按实际位置执行 `uv run --no-project python scripts/island_baseline.py --timeline debug/island-timeline.jsonl --source island`；统计页使用 `--source stats`。
+
+使用同机 UTC 微秒时间戳，按进程内匿名场次和版本关联。`recognition` 为收获识别阶段入口（可能含对话等待），`confirmed` 为确认点，`written` 为成功提交后返回，`sent` 为准备序列化发送，`receive` 为 Rust 取到消息，`commit` 为 React 布局提交，`frame` 为下一次动画回调，不能证明 GPU 已呈现。只统计能配对的阶段；缺失阶段显示 `null`。负时差计为无效，校时跳变、丢弃、截断均应单独核查。重复与乱序合计在 `host.duplicate`；`host.gap` 包括首包版本大于 1。`recovery` 包括兜底轮询，`read` 是逻辑刷新而非文件打开次数。未匹配到界面提交可能由隐藏、切换或合并造成，不能直接当作丢包。
+
+在仓库根目录按以下顺序构建。每次使用新的输出目录。测试程序仅在显式启用 `island-replay` 时构建，短暂显示独立 WebView2 窗口，使用临时账本，不连接游戏或修改用户数据。
+
+```powershell
+uv sync --frozen
+pnpm --dir client install --frozen-lockfile
+pnpm --dir client run build
+cargo build --manifest-path client/src-tauri/Cargo.toml --release --locked --example island_baseline --features island-replay
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "client/src-tauri/target" }
+$exe = Join-Path $target 'release/examples/island_baseline.exe'
+uv run --frozen --with psutil==7.2.2 --with pywin32==312 python scripts/island_baseline.py --exe $exe --seconds 8 --repeat 3 --out .build/island-on
+uv run --frozen --with psutil==7.2.2 --with pywin32==312 python scripts/island_baseline.py --exe $exe --seconds 8 --repeat 3 --without-trace --out .build/island-off
+```
+
+每轮先测空宿主，再保持钓鱼活动中和相同的版本 100，依次采可见无新增收获（仍有活动动画）与隐藏。显隐时同时切换原生窗口和 `visible`，隐藏暂停前端加载器。再次显示后回放 101、102、重复 102、104、迟到 103。105 仅写盘，再用停止配置触发补读。重建后约每秒一笔收获。无论开关状态，宿主都在采样区间外核对实际 React 版本、任务状态和配置序号。开启时还检查两个窗口的完整序列、接收、缺口、过滤和退出标记。仅对迟到补读的运行保留有时限的统计页诊断关联。多笔合并时以首次未提交的确认为起点。
+
+`summary.json` 中各阶段按最近秩汇总，`timeline.pooled_ms` 合并各轮原始差值后再计算分位数。`commit_to_frame` 仅统计同窗口中接收到通知的版本，`all_commits_to_frame` 另含首次加载、恢复与重建。离线复核可将多个时间线文件依次传给 `--timeline`。微秒为记录单位，时钟分辨率可能较低，零间隔可能表示无法分辨。正常退出时最多等待 250 ms 排空写入队列，`clean_shutdown=false` 表示无法证实尾部完整，包括旧版数据。场景用 `fish`、`insect`、`shore` 枚举记录。
+
+各轮 `samples.json` 保留宿主及子进程采样。检查枚举数 `processes`、成功数 `sampled`、失败数 `failed` 和实际间隔 `elapsed_s`。缺失进程的样本不计资源合计，进程集合变化的区间不计 CPU 和切换率。私有字节不等于工作集。CPU 按单核百分比，上下文切换不是唤醒次数，GPU 引擎百分比求和可能超过 100%，独占和共享显存分别统计。缺失指标不补零。记录系统与驱动版本、构建配置和样本数。此处没有主界面、游戏识别和跟随线程，不能推断完整客户端的增量或长稳表现。
+
 ## GitHub Actions 工作流一览
 
 `.github/workflows/` 下的核心工作流如下：

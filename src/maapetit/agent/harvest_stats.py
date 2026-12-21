@@ -31,7 +31,7 @@ from maapetit.agent.creature_catalog import (
     HarvestKind,
     resolve_creature_rarity,
 )
-from maapetit.agent.client_events import emit_harvest_session_committed
+from maapetit.agent.client_events import CatchTiming, confirmed, emit_harvest_session_committed
 from maapetit.agent.daily.clock import server_day_key, server_now
 from maapetit.agent.file_io import read_json, write_json
 from maapetit.agent.fish_rarity import RARE_TIERS
@@ -819,6 +819,7 @@ class HarvestSessionTracker:
         self._last_flush_mono = 0.0
         self._flushed_once = False
         self.committed: dict[str, Any] | None = None
+        self.catch_timing: CatchTiming | None = None
         self._finished = False
 
         self.catches = 0
@@ -928,7 +929,9 @@ class HarvestSessionTracker:
         is_radiant: bool = False,
         is_new: bool = False,
         meta: Mapping[str, Any] | None = None,
+        timing: CatchTiming | None = None,
     ) -> None:
+        self.catch_timing = self.catch_timing or timing or confirmed()
         cur_dt = self._advance_hourly_time()
         clean_name = str(species_name or "").strip()[:24]
         self.catches += 1
@@ -1038,7 +1041,9 @@ class HarvestSessionTracker:
             self._flushed_once = True
             emit_harvest_session_committed(
                 committed, previous=previous, account_key=self.account_key, day_key=self.day_key,
+                timing=self.catch_timing,
             )
+            self.catch_timing = None
         return ok
 
     def finish(

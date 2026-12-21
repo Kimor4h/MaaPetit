@@ -187,6 +187,7 @@ export type FishingOverlayDataScope = 'session' | 'today';
 
 export interface OverlaySessionMeta {
   sessionId: string;
+  revision?: number;
   dayKey: string;
   mode: FishingMode;
   modeLabel: string;
@@ -908,6 +909,7 @@ export function buildFishingOverlayViewModelForScope(
       dataScope: 'today',
       activeSession: {
         sessionId: picked.session.session_id,
+        revision: picked.session.revision,
         dayKey: picked.dayKey,
         mode,
         modeLabel: i18n.t(MODE_SHORT_KEYS[mode]),
@@ -1034,6 +1036,7 @@ export function buildFishingOverlayViewModelForScope(
     dataScope: 'session',
     activeSession: {
       sessionId: session.session_id,
+      revision: session.revision,
       dayKey,
       mode,
       modeLabel: i18n.t(MODE_SHORT_KEYS[mode]),

@@ -1397,13 +1397,15 @@ impl Plan<'_> {
     /// Commit native success before broadcasting. A callback may invalidate the window during either emit.
     pub(super) fn complete(
         self,
+        visibility_changed: impl FnOnce(bool),
         send_layout: impl FnOnce(&OverlayLayoutEvent) -> bool,
         send_config: impl FnOnce(&FishingOverlayOptions) -> bool,
     ) {
         let lock = self.state;
-        let (generation, layout, config) = {
+        let (generation, layout, config, visibility) = {
             let mut state = lock_unpoisoned(lock);
-            match self.action {
+            let was_hidden = state.window_is_hidden;
+            let (generation, layout, config) = match self.action {
                 Hide {
                     generation,
                     due_to_game_state,
@@ -1434,8 +1436,14 @@ impl Plan<'_> {
                     ),
                 ),
                 _ => return,
-            }
+            };
+            let changed = (was_hidden != state.window_is_hidden).then_some(!state.window_is_hidden);
+            (generation, layout, config, changed)
         };
+        // Do not trace a layout/config retry as a second native show or hide.
+        if let Some(visible) = visibility {
+            visibility_changed(visible);
+        }
         if let Some(event) = layout {
             if send_layout(&event) {
                 let mut state = lock_unpoisoned(lock);

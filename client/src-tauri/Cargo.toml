@@ -85,6 +85,13 @@ name = "mxu_lib"
 # Desktop Windows only links the binary against mxu_lib; skip unused mobile staticlib/cdylib outputs.
 crate-type = ["rlib"]
 
+[features]
+island-replay = ["maapetit-maa/island-replay", "tauri/custom-protocol"]
+
+[[example]]
+name = "island_baseline"
+required-features = ["island-replay"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = ["codegen"] }
 

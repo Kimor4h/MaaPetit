@@ -4,6 +4,9 @@ version.workspace = true
 edition = "2021"
 publish = false
 
+[features]
+island-replay = []
+
 [dependencies]
 maapetit-config.workspace = true
 maapetit-hdr.workspace = true
@@ -53,5 +56,5 @@ windows = { workspace = true, features = [
     "Win32_System_Variant",
 ] }
 
-[target.'cfg(windows)'.dev-dependencies]
+[dev-dependencies]
 tempfile = "3"

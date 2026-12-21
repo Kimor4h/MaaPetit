@@ -50,7 +50,7 @@ from maapetit.agent.claim_assist import (
     warn_if_invalid_scheduled_footprints_time,
 )
 from maapetit.agent.client_config import parse_custom_param
-from maapetit.agent.client_events import emit_radiant_catch
+from maapetit.agent.client_events import CatchTiming, emit_radiant_catch
 from maapetit.agent.coastal_ai import PierAbsent, PierDetected, PierObstacle, analyze_pier_obstacle
 from maapetit.agent.coastal_pier_pose import (
     CoastalPierLocalizer,
@@ -783,9 +783,10 @@ class CoastalFishingAction(CustomAction):
                 f"；收竿到下一竿 avg={post_catch_avg:.1f}s n={post_catch_wait_count}"
             )
 
-        def _save_cast_progress(tracker: FishingSessionTracker) -> None:
+        def _save_cast_progress(tracker: FishingSessionTracker, timing: CatchTiming | None = None) -> None:
             tracker.try_detect_account(runtime, frame=last_patrol_frame)
             tracker.sync(
+                timing=timing,
                 casts=casts,
                 catches=catches,
                 gold_catches=gold_catches,
@@ -1788,7 +1789,9 @@ class CoastalFishingAction(CustomAction):
                                         empty_casts += 1
                                     skip_fish_until = task_time.monotonic() + 1.8
 
-                                _save_cast_progress(stats_tracker)
+                                _save_cast_progress(
+                                    stats_tracker, loop_outcome.timing if isinstance(loop_outcome, CastCaught) else None,
+                                )
                                 if isinstance(loop_outcome, CastCaught) and (loop_outcome.stopped or runtime.stopped):
                                     stop_reason = "手动停止"
                                     return False

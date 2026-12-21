@@ -31,7 +31,7 @@ import time
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import uuid4
 
-from maapetit.agent.client_events import emit_harvest_session_committed
+from maapetit.agent.client_events import CatchTiming, confirmed, emit_harvest_session_committed
 from maapetit.agent.daily.clock import next_daily_reset, server_day_key, server_day_start, server_now
 from maapetit.agent.daily_quota import current_app_version
 from maapetit.agent.file_io import read_json, write_json
@@ -1699,6 +1699,7 @@ class FishingSessionTracker:
         # old slice alone and the next call retries instead of writing 06:00+ into it.
         self._rollover_blocked = False
         self.committed: dict[str, Any] | None = None
+        self.catch_timing: CatchTiming | None = None
         self._finished = False
 
         self.casts = 0
@@ -1846,6 +1847,7 @@ class FishingSessionTracker:
         self._last_flush_mono = 0.0
         self._flushed_once = False
         self.committed = None
+        self.catch_timing = None
 
         self.casts = 0
         self.catches = 0
@@ -2041,6 +2043,7 @@ class FishingSessionTracker:
         fish: Counter[str] | dict[str, int] | None = None,
         meta: Mapping[str, Any] | None = None,
         now_dt: datetime | None = None,
+        timing: CatchTiming | None = None,
     ) -> None:
         if casts is not None:
             self.casts = max(0, int(casts) - self._offset_casts)
@@ -2049,6 +2052,7 @@ class FishingSessionTracker:
             delta_catches = updated_catches - self.catches
             self.catches = updated_catches
             if delta_catches > 0:
+                self.catch_timing = self.catch_timing or timing or confirmed()
                 cur_dt = self._advance_hourly_time(now_dt)
                 self._hourly_catches[f"{cur_dt.hour:02d}"] += delta_catches
         if gold_catches is not None:
@@ -2075,6 +2079,7 @@ class FishingSessionTracker:
     def sync(
         self,
         *,
+        timing: CatchTiming | None = None,
         casts: int | None = None,
         catches: int | None = None,
         gold_catches: int | None = None,
@@ -2087,6 +2092,7 @@ class FishingSessionTracker:
     ) -> None:
         cur_dt = self._rollover_if_needed()
         self._apply_sync(
+            timing=timing,
             casts=casts,
             catches=catches,
             gold_catches=gold_catches,
@@ -2112,10 +2118,12 @@ class FishingSessionTracker:
         eats: int | None = None,
         timeouts: int | None = None,
         meta: Mapping[str, Any] | None = None,
+        timing: CatchTiming | None = None,
     ) -> tuple[str, str]:
         # Choose the game day once so a reset mid-catch cannot split the ledger entry.
         cur_dt = self._rollover_if_needed()
         cur_dt = self._advance_hourly_time(cur_dt)
+        self.catch_timing = self.catch_timing or timing or confirmed()
         self.catches += 1
         self._hourly_catches[f"{cur_dt.hour:02d}"] += 1
         if is_gold:
@@ -2233,7 +2241,9 @@ class FishingSessionTracker:
             self._flushed_once = True
             emit_harvest_session_committed(
                 committed, previous=previous, account_key=self.account_key, day_key=self.day_key,
+                timing=self.catch_timing,
             )
+            self.catch_timing = None
         return ok
 
     def flush(self, *, force: bool = False, status: str = "running", stop_reason: str = "", ended_at: str | None = None) -> bool:

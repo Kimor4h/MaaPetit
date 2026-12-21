@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
 from maapetit.agent import debug_hud, fishing_vision as _fv
+from maapetit.agent.client_events import CatchTiming, confirmed, trace_now
 from maapetit.agent.fishing_bite import BiteProbe
 from maapetit.agent.fishing_vision import (
     BiteHit,
@@ -752,6 +753,7 @@ class CastCaught:
     is_radiant: bool = False
     is_new: bool = False
     stopped: bool = False
+    timing: CatchTiming | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -825,6 +827,7 @@ def settle_catch_outcome(
     incomplete_reel_log_fmt: str | None = None,
 ) -> SettleCatchOutcome:
     """Settle a completed reel (`new_catch` / `caught` / incomplete) without mutating harvest counters."""
+    started = trace_now()
     if reel_outcome == "new_catch":
         catch_rarity, catch_badge_bgr = _fv.inspect_catch_toast_rarity(
             toast_frames, horizontal_scale=_fv.runtime_horizontal_scale(runtime),
@@ -857,6 +860,7 @@ def settle_catch_outcome(
             badge_bgr=catch_badge_bgr,
             is_radiant=caught_radiant,
             is_new=caught_is_new,
+            timing=confirmed(started),
             stopped=bool(runtime.stopped),
         )
 
@@ -889,6 +893,7 @@ def settle_catch_outcome(
             badge_bgr=catch_badge_bgr,
             is_radiant=caught_radiant,
             is_new=False,
+            timing=confirmed(started),
             stopped=bool(runtime.stopped),
         )
 

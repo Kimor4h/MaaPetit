@@ -1294,6 +1294,7 @@ class BazaarBridgeFishingAction(CustomAction):
                     cast_no=casts + counters.casts,
                 )
                 stats_tracker.sync(
+                    timing=loop_outcome.timing,
                     casts=casts + counters.casts,
                     catches=catches + counters.catches,
                     fish=harvest_counts,

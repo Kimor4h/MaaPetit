@@ -55,6 +55,7 @@ pub(super) fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         overlay::debug::get_debug_overlay_options,
         crate::debug_export::export_debug_island,
         crate::debug_trace::read_debug_trace,
+        crate::island_trace::island_trace_mark,
         crate::debug_incidents::debug_incidents,
         overlay::debug::get_debug_overlay_snapshot,
         overlay::debug::push_debug_overlay_ui_log,
